@@ -1,0 +1,10 @@
+# Local credentials and work data — never publish these.
+.env
+.env.*
+.litkb/
+.tmp-lit/
+node_modules/
+
+# Local build/verification scratch files
+.tmp-*/
+*.log
