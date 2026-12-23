@@ -299,7 +299,7 @@ export function nowIso() {
 
 export function userAgent(email) {
   const contact = email ? ` (mailto:${email})` : ''
-  return `dsh-literature/0.1${contact}`
+  return `dsh-literature/0.3.0${contact}`
 }
 
 export class HttpError extends Error {

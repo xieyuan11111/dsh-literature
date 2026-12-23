@@ -37,6 +37,7 @@ window.__ModuleLoader__.load({
     const EN = {
       title: 'Literature search & knowledge graph',
       description: 'Configure sources, retrieval defaults and API keys for the literature plugin.',
+      biomedHint: 'Biomedical entity lookup (genes, variants, trials, drugs and more) queries public databases directly — no extra install, API key, or source switch needed.',
       versionLabel: 'Version {version}',
       loading: 'Loading settings…',
       loadError: 'Could not load settings: {message}',
@@ -107,6 +108,7 @@ window.__ModuleLoader__.load({
     const ZH = {
       title: '文献检索与知识图谱',
       description: '配置文献插件的数据源、检索参数和 API Key。',
+      biomedHint: '生物医学实体查询（基因、变异、临床试验、药物等）直接查询公开数据库，无需额外安装或 API Key，也不受上方文献来源开关影响。',
       versionLabel: '版本 {version}',
       loading: '正在读取设置…',
       loadError: '读取设置失败：{message}',
@@ -723,6 +725,7 @@ window.__ModuleLoader__.load({
             ),
             h('p', { className: 'dsl-desc' }, translate('description')),
           ),
+          h('p', { className: 'dsl-hint', key: 'biomed-hint' }, translate('biomedHint')),
           loadError !== '' ? h('div', { className: 'dsl-notice dsl-notice-error', role: 'status', key: 'load-error' },
             translate('loadError', { message: loadError }),
             h('button', { type: 'button', className: 'dsl-btn dsl-btn-subtle', onClick: () => { void load() } }, translate('retry')),

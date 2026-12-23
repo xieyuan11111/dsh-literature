@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-literature",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
-  "description": "Literature search, abstract-level screening, summaries, and a lightweight graph knowledge base for DeepSeek Harness.",
+  "description": "Literature search, screening, summaries, a lightweight graph knowledge base, and native biomedical entity lookup for DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
   "exports": {

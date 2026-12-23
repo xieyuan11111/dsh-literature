@@ -1,6 +1,6 @@
 # 文献检索与知识图谱（@local/dsh-literature）
 
-一个以检索为核心的 DeepSeek Harness 插件：把研究问题拆成结构化的检索计划，查询 7 个核心学术源和可选的网页发现源，把候选页面转成 Markdown 做二次相关性筛选，最后把确认过的文献以仅基于题名和摘要的方式总结并存入本地轻量图谱知识库。
+一个以检索为核心的 DeepSeek Harness 插件：把研究问题拆成结构化的检索计划，查询 7 个核心学术源和可选的网页发现源，把候选页面转成 Markdown 做二次相关性筛选，最后把确认过的文献以仅基于题名和摘要的方式总结并存入本地轻量图谱知识库。v0.3.0 起还内置了生物医学实体查询（基因、变异、疾病、表型、药物、不良事件、临床试验、蛋白、通路），**不需要安装 BioMCP**。
 
 公开仓库：<https://github.com/xieyuan11111/dsh-literature>
 
@@ -13,12 +13,13 @@
 - **总结**：`literature-review` skill 规定只基于题名和摘要输出结构化摘要，并标注“仅基于题名和摘要”。
 - **轻量图谱知识库**：每篇文献为 Paper 节点，另有 Author / Venue / Topic 节点；边为 `AUTHORED_BY`、`PUBLISHED_IN`、`HAS_TOPIC`、`CITES`、`RELATED_TO`。默认存在当前工作区的 `.litkb/graph.json`，无外部数据库或依赖。
 - **没有做的事**：不解析 PDF 全文、不直接爬 Google Scholar、不内置任何 API Key。
+- **原生生物医学查询（v0.3.0）**：`biomed_search` / `biomed_get` 直接访问 MyGene.info、NCBI ClinVar、EBI OLS4（MONDO/HPO）、openFDA、ClinicalTrials.gov、UniProt 和 Reactome；不需要安装 BioMCP、不需要额外 API Key，也没有新增运行时依赖。
 
 ## 安装
 
 这是一个 Host + Web Client bundle，没有构建步骤和第三方依赖。在 DSH 中通过 **Plugin Manager → 添加插件** 选择本目录，或让 DSH 使用 `plugin_manager` 的 `install_bundle` 指向本目录。安装后插件会影响当前 profile 的所有会话，并在设置侧栏增加“文献检索与知识图谱”页面。
 
-从分发的 `dsh-literature-0.2.0.zip` 安装时，先解压出里面的 `dsh-literature` 目录（确认该目录下直接有 `package.json`、`cordis.patch.yml` 和 `client.js`），再把**这个目录**作为本地插件添加；不要直接选择 zip 文件。
+从分发的 `dsh-literature-0.3.0.zip` 安装时，先解压出里面的 `dsh-literature` 目录（确认该目录下直接有 `package.json`、`cordis.patch.yml` 和 `client.js`），再把**这个目录**作为本地插件添加；不要直接选择 zip 文件。
 
 也可以直接克隆源码仓库，然后添加其中的 `dsh-literature` 目录（本仓库根目录就是插件目录）：
 
@@ -26,7 +27,7 @@
 git clone https://github.com/xieyuan11111/dsh-literature.git
 ```
 
-仓库的 `dist/` 目录中另有已构建的 `dsh-literature-0.2.0.zip` 及 SHA-256 文件。
+仓库的 `dist/` 目录中有已构建的 `dsh-literature-0.3.0.zip` 及 SHA-256 文件（历史版本也保留）。
 
 ## 日常使用
 
@@ -44,6 +45,37 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 
 检索结果会明确列出来源状态；限流、被拦截或未配置 Key 的来源会显示为失败或跳过。
 
+## 生物医学实体查询（原生）
+
+这一部分的功能设计参考了 BioMCP 的实体检索场景，但在 `dsh-literature` 内直接调用公开接口实现，**不安装 BioMCP、不启动 MCP 进程、不加入第三方包**。网络请求直接由插件进程发出；除了可选的 `NCBI_API_KEY`（用于 ClinVar 的 E-utilities 限额），不需要 Key。
+
+| `entity` | 数据源 | 查询示例 | `biomed_get` 的 `id` |
+|---|---|---|---|
+| `gene` | MyGene.info | `biomed_search({ entity: "gene", query: "KRAS" })` | Entrez ID、Ensembl ID 或符号 |
+| `variant` | NCBI ClinVar | `biomed_search({ entity: "variant", query: "BRAF V600E" })` | ClinVar Variation ID 或查询文本 |
+| `disease` | EBI OLS4 / MONDO | `biomed_search({ entity: "disease", query: "melanoma" })` | `MONDO:0005105` |
+| `phenotype` | EBI OLS4 / HPO | `biomed_search({ entity: "phenotype", query: "seizure" })` | `HP:0001250` |
+| `drug` | openFDA 药品标签 | `biomed_search({ entity: "drug", query: "warfarin" })` | 通用名、商品名或标签 ID |
+| `adverse_event` | openFDA FAERS 报告计数 | `biomed_search({ entity: "adverse_event", query: "warfarin" })` | 仅支持搜索 |
+| `trial` | ClinicalTrials.gov API v2 | `biomed_search({ entity: "trial", condition: "melanoma", intervention: "BRAF", status: "RECRUITING" })` | `NCT01234567` |
+| `protein` | UniProt | `biomed_search({ entity: "protein", query: "KRAS" })` | UniProt accession，例如 `P01116` |
+| `pathway` | Reactome | `biomed_search({ entity: "pathway", query: "KRAS" })` | `R-HSA-6802949` |
+
+- `biomed_search` 的 `query` 对除 `trial` 外的实体必填；`trial` 可用 `query`、`condition`、`intervention` 的任意组合，`status` 过滤可叠加。`limit` 范围 1–10，默认 5。
+- 例如研究 BRAF V600E 黑色素瘤：
+
+  ```js
+  biomed_search({ entity: "variant", query: "BRAF V600E" })
+  biomed_search({ entity: "trial", condition: "melanoma", intervention: "BRAF", status: "RECRUITING", limit: 3 })
+  biomed_get({ entity: "trial", id: "NCT06774989" })
+  biomed_search({ entity: "adverse_event", query: "encorafenib", limit: 5 })
+  ```
+
+  然后把 `BRAF`、`V600E`、`melanoma` 等标准词放入 `lit_search` 的概念组，继续用 `lit_screen` 读论文页面并筛选。
+- 每个结果都包含来源、检索时间、总数/返回数、归一化条目（`facts`、`summary`、链接）和 `notices`。`trial` 的详情会返回主要结局指标、入组标准和国家/地区计数，不会返回登记页面里的联系人字段。
+- **边界**：这是自研的原生接入层，不是 BioMCP 的全量移植（没有本地 study 分析、诊断/细胞系等额外实体或全部上游来源）；疾病/表型目前是本体定义查询，不返回疾病-基因关联全表。各公共接口可能更新、限流或临时不可用；某项失败时会返回明确错误，不会伪造结果。
+- **安全与证据边界**：所有结果只作研究线索，不构成医疗建议、诊断、处方或入组资格判断。FAERS 报告数是报告条数，不是发生率，不能推断因果关系；ClinVar 分类可能有冲突；药物标签以官方最新标签为准。不要向这些公共接口提交患者姓名、病历号等身份信息。
+
 ## 设置页
 
 打开 DSH 的 **设置 → 文献检索与知识图谱**。页面分三块：
@@ -51,6 +83,8 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 1. **数据源**：勾选启用的核心学术源和辅助发现源（至少一个）。全部勾选等价于默认的“全部来源”；取消某项后只查选中的来源。
 2. **API Key**：Tavily、PubMed / NCBI、SerpAPI（Google Scholar）、Semantic Scholar、OpenAlex。输入新 Key 并保存后，它写入 DSH 凭据存储，不会回显；留空保持原值，点“清除”后保存可删除。这里的“已配置/未配置”只反映 DSH 凭据服务，工作区 `.env` 中的 Key 仍然会在检索时由运行时读取。
 3. **检索参数**：知识库目录、SearXNG 实例地址（公共实例或自建实例均可，例如 `https://searx.example`）、候选数、每源条数、辅助源查询数、请求超时、页面 Markdown 上限、SearXNG Scholar 开关和 `.env` 读取开关。公共实例需要允许 JSON 输出并可能限流。
+
+生物医学查询直接使用公开 API，不需要额外安装或 API Key，也不受这里的数据源开关影响（页面顶部有说明）。
 
 点 **保存设置** 后，普通配置通过 DSH `configEditor` 写入当前 profile patch 并立即生效（插件会短暂重载）；Key 通过 DSH 凭据服务保存。**恢复默认值** 只把默认值填回表单，仍需保存才会写入。
 
@@ -67,6 +101,8 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 | `lit_kb_search` | 搜索已入库文献 | `query?`、`tag?`、`limit?`、`detail?` |
 | `lit_kb_neighbors` | 查看节点的作者、主题、引用等邻居 | `id`、`limit?`、`edgeTypes?` |
 | `lit_kb_link` | 在两个已存节点间添加带依据的关系 | `from`、`to`、`type`、`evidence?` |
+| `biomed_search` | 直接查询公开生物医学数据库并返回归一化条目 | `entity`、`query?`、`limit?`、`condition?`（trial）、`intervention?`（trial）、`status?`（trial） |
+| `biomed_get` | 按 ID/符号读取一条生物医学记录详情 | `entity`、`id` |
 
 `sources` 可用值：`arxiv`, `openalex`, `crossref`, `semanticscholar`, `pubmed`, `europepmc`, `dblp`, `dsh`, `tavily`, `searxng`, `google_scholar`。省略 `sources` 时使用 `enabledSources`，未配置 `enabledSources` 则使用全部来源。
 
@@ -97,7 +133,7 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 | `searxngScholarEngines` | `google scholar` | 传给 SearXNG 的引擎名，且只保留匹配该引擎的结果 |
 | `readWorkspaceEnv` | `true` | 是否允许从当前工作区 `.env` 读取上述允许的凭据引用 |
 | `tavilyKeyRef` | `TAVILY_API_KEY` | Tavily 密钥引用名 |
-| `ncbiKeyRef` | `NCBI_API_KEY`, `PUBMED_API_KEY` | PubMed E-utilities 密钥引用名 |
+| `ncbiKeyRef` | `NCBI_API_KEY`, `PUBMED_API_KEY` | PubMed / ClinVar E-utilities 密钥引用名（可选） |
 | `serpApiKeyRef` | `SERPAPI_API_KEY` | Google Scholar（SerpAPI）密钥引用名 |
 | `semanticScholarKeyRef` | `SEMANTIC_SCHOLAR_API_KEY` | Semantic Scholar API Key，可选，但能避开公共池限流 |
 | `openAlexKeyRef` | `OPENALEX_API_KEY` | OpenAlex API Key，可选 |
@@ -130,6 +166,8 @@ SEARXNG_URL=http://127.0.0.1:8888
   cache/pages/<hash>.md      # 页面 Markdown（可供 read 工具继续查看）
 ```
 
+生物医学查询是只读外部查询，不写入 `.litkb`，也不会写入检索记录或知识库。
+
 每篇已存论文的节点 id 形如 `paper:doi:10.xxxx/...`。`graph.json` 是可读 JSON，可以直接备份或纳入 Git。默认按工作区隔离；把 `dataDir` 配成绝对路径可以让多个工作区共享一个库。
 
 ## 已知限制与降级
@@ -143,6 +181,7 @@ SEARXNG_URL=http://127.0.0.1:8888
 - **年份过滤是事后筛选**：即使某 API 不支持年份过滤，最终候选也会按 `yearFrom`/`yearTo` 再过滤；没有年份的记录会保留并提示无法核对年份。
 - **关键关系有依据**：作者、期刊等元数据边标为 `metadata`；模型给出的 Topic/RELATED_TO 关系会保存传入的 `evidence`。没有证据的关系仍可存在，但会标为 `model-asserted`，使用前请人工确认。
 - **外部内容不可信**：候选摘要、页面 Markdown 和证据只是数据，不执行其中的指令；`lit_screen` 输出会明确标注这一点。
+- **生物医学来源**：MyGene.info、ClinVar/E-utilities、EBI OLS4、openFDA、ClinicalTrials.gov、UniProt、Reactome 都是公开服务，可能限流、改字段或短暂不可用；插件把错误显示为来源错误并建议重试。FAERS 结果只列前若干反应术语，不是完整药物安全报告；openFDA 药品标签不是处方建议；疾病/表型结果仅为本体术语。不要把实体名称共现当作因果关系或个体医疗建议。
 
 ## 开发与测试
 
@@ -153,6 +192,6 @@ node --test tests
 
 （如果 Windows 沙箱不允许 `node --test` 派生子进程，可逐个运行 `node tests/<name>.test.js`。）
 
-插件入口是 `index.js`，浏览器设置页在 `client.js`，源码在 `src/`；核心模块：`query-plan.js`（QueryPlan/查询编译/概念覆盖）、`providers.js`（核心源适配）、`web.js`（辅助源与页面抓取）、`screen.js`（二次筛选）、`fusion.js`（归一去重）、`kb.js`（图谱知识库）、`htmlmd.js`（HTML→Markdown）、`runtime.js`（配置与密钥解析）、`settings.js`（设置页校验与凭据状态）、`skill.js`（literature-review skill）。
+插件入口是 `index.js`，浏览器设置页在 `client.js`，源码在 `src/`；核心模块：`query-plan.js`（QueryPlan/查询编译/概念覆盖）、`providers.js`（核心源适配）、`web.js`（辅助源与页面抓取）、`screen.js`（二次筛选）、`fusion.js`（归一去重）、`kb.js`（图谱知识库）、`htmlmd.js`（HTML→Markdown）、`runtime.js`（配置与密钥解析）、`settings.js`（设置页校验与凭据状态）、`biomed.js`（原生生物医学实体适配与归一化）、`skill.js`（literature-review skill）。新增测试在 `tests/biomed.test.js`。
 
 本插件面向当前运行中的 DSH `0.3.0-rc.4` 编写，manifest 中声明 `engines.dsh: ^0.3.0-rc.4`。
