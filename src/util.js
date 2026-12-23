@@ -5,6 +5,8 @@ import { createHash, randomBytes } from 'node:crypto'
 
 export const SOURCE_LABELS = Object.freeze({
   arxiv: 'arXiv',
+  biorxiv: 'bioRxiv',
+  medrxiv: 'medRxiv',
   openalex: 'OpenAlex',
   crossref: 'Crossref',
   semanticscholar: 'Semantic Scholar',
@@ -24,6 +26,8 @@ export const CORE_SOURCES = Object.freeze([
   'semanticscholar',
   'pubmed',
   'europepmc',
+  'biorxiv',
+  'medrxiv',
   'dblp',
 ])
 
@@ -43,6 +47,9 @@ const SOURCE_ALIASES = Object.freeze({
   crossref: 'crossref',
   openalex: 'openalex',
   arxiv: 'arxiv',
+  biorxiv: 'biorxiv',
+  medrxiv: 'medrxiv',
+  med_rxiv: 'medrxiv',
   dsh: 'dsh',
   dsh_web: 'dsh',
   web: 'dsh',
@@ -299,7 +306,7 @@ export function nowIso() {
 
 export function userAgent(email) {
   const contact = email ? ` (mailto:${email})` : ''
-  return `dsh-literature/0.3.0${contact}`
+  return `dsh-literature/0.4.0${contact}`
 }
 
 export class HttpError extends Error {

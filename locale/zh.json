@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "文献检索与知识图谱",
-    "description": "检索学术文献、按结构化检索计划做二次筛选、总结摘要，并把确认过的文献存入本地轻量图谱知识库。使用随插件提供的 literature-review skill：lit_search 先生成中英文概念计划，再查询 7 个核心学术源（arXiv、OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC、DBLP）及可选辅助源（DSH 原生搜索、Tavily、SearXNG、Google Scholar）；lit_screen 通过 DSH 的网页抓取把候选页面转成 Markdown 并按概念覆盖情况给出证据；lit_kb_* 工具用于保存和探索。设置页“文献检索与知识图谱”可开关来源、调整检索参数、管理 API Key。v0.3.0 起新增原生生物医学实体查询 biomed_search / biomed_get：无需安装 BioMCP，直接查询基因、变异、疾病、表型、药物标签、不良事件报告计数、临床试验、蛋白和通路；结果仅作研究线索，不构成医疗建议。API Key 由使用者自己配置，未配置的源会自动跳过。不做 PDF 全文解析，也不直接爬 Google Scholar；限流或被拦截的源会如实报告并跳过。"
+    "description": "检索学术文献、按结构化检索计划做二次筛选、总结摘要，并把确认过的文献存入本地轻量图谱知识库。使用随插件提供的 literature-review skill：lit_search 先生成中英文概念计划，再查询 9 个核心学术源（arXiv、OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC、bioRxiv、medRxiv、DBLP）及可选辅助源（DSH 原生搜索、Tavily、SearXNG、Google Scholar）；lit_screen 通过 DSH 的网页抓取把候选页面转成 Markdown 并按概念覆盖情况给出证据；lit_kb_* 工具用于保存和探索。v0.4.0 新增 lit_citations（OpenAlex 引文追踪）与 lit_fulltext（Europe PMC 开放获取 JATS 全文解析与缓存，并列出 OA 页面/PDF 链接；不解析出版商 PDF），并通过 Europe PMC 纳入 bioRxiv/medRxiv 预印本。设置页“文献检索与知识图谱”可开关来源、调整检索参数、管理 API Key。v0.3.0 起新增原生生物医学实体查询 biomed_search / biomed_get：无需安装 BioMCP，直接查询基因、变异、疾病、表型、药物标签、不良事件报告计数、临床试验、蛋白和通路；结果仅作研究线索，不构成医疗建议。API Key 由使用者自己配置，未配置的源会自动跳过。不下载或解析出版商 PDF 全文、不绕过付费墙，也不直接爬 Google Scholar；限流或被拦截的源会如实报告并跳过。"
   }
 }

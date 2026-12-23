@@ -528,9 +528,10 @@ function europePmcAuthors(result) {
   return uniqueStrings(String(result.authorString ?? '').split(/,\s*/u).filter(name => name && !/^et al\.?$/iu.test(name)))
 }
 
-export function parseEuropePmc(data) {
+export function parseEuropePmc(data, sourceId = 'europepmc') {
   const results = data?.resultList?.result
   const list = Array.isArray(results) ? results : results ? [results] : []
+  const isPreprint = sourceId === 'biorxiv' || sourceId === 'medrxiv'
   return list.map((result, index) => {
     const pmid = normalizePmid(result.pmid)
     const pmcid = result.pmcid ? String(result.pmcid).toUpperCase() : null
@@ -547,11 +548,13 @@ export function parseEuropePmc(data) {
     const url = localId && source ? `https://europepmc.org/article/${source}/${encodeURIComponent(localId)}` : null
     const pubTypeList = result.pubTypeList?.pubType
     const publicationTypes = Array.isArray(pubTypeList) ? pubTypeList : pubTypeList ? [pubTypeList] : []
-    return basePaper('europepmc', {
+    return basePaper(sourceId, {
       title: cleanMarkup(result.title ?? ''),
       authors: europePmcAuthors(result),
       year: toInt(result.pubYear) ?? toInt(String(result.firstPublicationDate ?? '').slice(0, 4)),
-      venue: result.journalTitle ?? result.journalInfo?.journal?.title ?? null,
+      venue: isPreprint
+        ? (result.bookOrReportDetails?.publisher ?? result.publisher ?? result.journalTitle ?? null)
+        : (result.journalTitle ?? result.journalInfo?.journal?.title ?? null),
       abstract: result.abstractText ? cleanMarkup(result.abstractText) : null,
       url,
       doi,
@@ -560,10 +563,10 @@ export function parseEuropePmc(data) {
       citationCount: toInt(result.citedByCount),
       pdfUrl,
       isOpenAccess: result.isOpenAccess === 'Y' || result.isOpenAccess === true ? true : null,
-      publicationTypes: uniqueStrings(publicationTypes),
+      publicationTypes: isPreprint ? uniqueStrings([...publicationTypes, 'Preprint']) : uniqueStrings(publicationTypes),
       publishedAt: result.firstPublicationDate ?? null,
       language: result.language ?? null,
-      type: publicationTypes[0] ?? null,
+      type: isPreprint ? 'preprint' : (publicationTypes[0] ?? null),
       rank: index + 1,
     })
   }).filter(paper => paper.title)
@@ -582,6 +585,30 @@ export async function searchEuropePmc(query, options = {}) {
     retries: options.retries ?? 1,
   }))
   return parseEuropePmc(result.data).slice(0, limit)
+}
+
+async function searchEuropePmcPreprints(publisher, sourceId, query, options = {}) {
+  const limit = Math.max(1, Math.min(50, options.limit ?? DEFAULT_LIMIT))
+  const fullQuery = `SRC:PPR AND PUBLISHER:"${publisher}" AND (${query})`
+  const params = new URLSearchParams({
+    query: fullQuery,
+    format: 'json',
+    pageSize: String(limit),
+    resultType: 'core',
+  })
+  const result = await fetchJson(`https://www.ebi.ac.uk/europepmc/webservices/rest/search?${params}`, requestOptions(options, {
+    headers: headersFor(options),
+    retries: options.retries ?? 1,
+  }))
+  return parseEuropePmc(result.data, sourceId).slice(0, limit)
+}
+
+export function searchBiorxiv(query, options = {}) {
+  return searchEuropePmcPreprints('bioRxiv', 'biorxiv', query, options)
+}
+
+export function searchMedrxiv(query, options = {}) {
+  return searchEuropePmcPreprints('medRxiv', 'medrxiv', query, options)
 }
 
 // ---------------------------------------------------------------------------
@@ -685,6 +712,8 @@ export const CORE_SEARCHERS = Object.freeze({
   semanticscholar: searchSemanticScholar,
   pubmed: searchPubmed,
   europepmc: searchEuropePmc,
+  biorxiv: searchBiorxiv,
+  medrxiv: searchMedrxiv,
   dblp: searchDblp,
 })
 
@@ -696,6 +725,8 @@ export const providerInternals = {
   parseSemanticScholar,
   parsePubmedXml,
   parseEuropePmc,
+  searchBiorxiv,
+  searchMedrxiv,
   parseDblp,
   reservePace,
   pacerState,

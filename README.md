@@ -1,25 +1,28 @@
 # 文献检索与知识图谱（@local/dsh-literature）
 
-一个以检索为核心的 DeepSeek Harness 插件：把研究问题拆成结构化的检索计划，查询 7 个核心学术源和可选的网页发现源，把候选页面转成 Markdown 做二次相关性筛选，最后把确认过的文献以仅基于题名和摘要的方式总结并存入本地轻量图谱知识库。v0.3.0 起还内置了生物医学实体查询（基因、变异、疾病、表型、药物、不良事件、临床试验、蛋白、通路），**不需要安装 BioMCP**。
+一个以检索为核心的 DeepSeek Harness 插件：把研究问题拆成结构化的检索计划，查询 9 个核心学术源（含 bioRxiv/medRxiv 预印本）和可选的网页发现源，把候选页面转成 Markdown 做二次相关性筛选，并支持 OpenAlex 引文追踪与开放获取全文解析；最后把确认过的文献以题名/摘要或实际读过的开放获取全文为依据总结，存入本地轻量图谱知识库。v0.3.0 起还内置了生物医学实体查询（基因、变异、疾病、表型、药物、不良事件、临床试验、蛋白、通路），**不需要安装 BioMCP**。
 
 公开仓库：<https://github.com/xieyuan11111/dsh-literature>
 
 ## 能力概览
 
 - **QueryPlan**：概念组拆分（组间 AND、组内 OR）、中英文同义词、缩写、排除词、年份范围。Agent 按随插件提供的 `literature-review` skill 引导完成规划。
-- **核心学术源**：arXiv、OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC、DBLP。
+- **核心学术源**：arXiv、OpenAlex、Crossref、Semantic Scholar、PubMed、Europe PMC、bioRxiv、medRxiv、DBLP。
 - **辅助发现源（可选）**：DSH 原生 `web_search`、Tavily、SearXNG、Google Scholar。
 - **第二次筛选**：`lit_screen` 通过 DSH 的网页抓取服务获取候选的落地页/摘要页并转成 Markdown，计算概念覆盖、给出原文证据和规则判定，同时补齐缺失的摘要。
-- **总结**：`literature-review` skill 规定只基于题名和摘要输出结构化摘要，并标注“仅基于题名和摘要”。
+- **引文追踪（v0.4.0）**：`lit_citations` 用 OpenAlex 查种子论文的参考文献（`references`，回溯）和引用它的论文（`citations`，向前），支持高被引/最新排序与摘要节选；无需额外 Key。
+- **预印本（v0.4.0）**：bioRxiv 和 medRxiv 通过 Europe PMC 的 `SRC:PPR AND PUBLISHER:"…"` 纳入 `lit_search`，与期刊文献一起归一去重、按来源标注；预印本未必经过同行评审。
+- **开放获取全文（v0.4.0）**：`lit_fulltext` 通过 Europe PMC 的 PMCID 获取 JATS XML 并转成 Markdown 缓存到 `.litkb/cache/pages/`；同时返回 OpenAlex 的开放获取位置（用户已配置联系邮箱时也会查 Unpaywall，作为 OA 位置的补充）。不下载/解析出版商 PDF，也不绕过付费墙。
+- **总结**：`literature-review` skill 默认只基于题名和摘要输出结构化摘要并标注“仅基于题名和摘要”；只有在使用 `lit_fulltext` 实际读取开放获取全文并注明章节时，才允许写入全文中的方法与结果。
 - **轻量图谱知识库**：每篇文献为 Paper 节点，另有 Author / Venue / Topic 节点；边为 `AUTHORED_BY`、`PUBLISHED_IN`、`HAS_TOPIC`、`CITES`、`RELATED_TO`。默认存在当前工作区的 `.litkb/graph.json`，无外部数据库或依赖。
-- **没有做的事**：不解析 PDF 全文、不直接爬 Google Scholar、不内置任何 API Key。
+- **没有做的事**：不下载或解析出版商 PDF 全文、不绕过付费墙、不直接爬 Google Scholar、不内置任何 API Key；不做本地向量/混合语义检索。
 - **原生生物医学查询（v0.3.0）**：`biomed_search` / `biomed_get` 直接访问 MyGene.info、NCBI ClinVar、EBI OLS4（MONDO/HPO）、openFDA、ClinicalTrials.gov、UniProt 和 Reactome；不需要安装 BioMCP、不需要额外 API Key，也没有新增运行时依赖。
 
 ## 安装
 
 这是一个 Host + Web Client bundle，没有构建步骤和第三方依赖。在 DSH 中通过 **Plugin Manager → 添加插件** 选择本目录，或让 DSH 使用 `plugin_manager` 的 `install_bundle` 指向本目录。安装后插件会影响当前 profile 的所有会话，并在设置侧栏增加“文献检索与知识图谱”页面。
 
-从分发的 `dsh-literature-0.3.0.zip` 安装时，先解压出里面的 `dsh-literature` 目录（确认该目录下直接有 `package.json`、`cordis.patch.yml` 和 `client.js`），再把**这个目录**作为本地插件添加；不要直接选择 zip 文件。
+从分发的 `dsh-literature-0.4.0.zip` 安装时，先解压出里面的 `dsh-literature` 目录（确认该目录下直接有 `package.json`、`cordis.patch.yml` 和 `client.js`），再把**这个目录**作为本地插件添加；不要直接选择 zip 文件。
 
 也可以直接克隆源码仓库，然后添加其中的 `dsh-literature` 目录（本仓库根目录就是插件目录）：
 
@@ -27,7 +30,7 @@
 git clone https://github.com/xieyuan11111/dsh-literature.git
 ```
 
-仓库的 `dist/` 目录中有已构建的 `dsh-literature-0.3.0.zip` 及 SHA-256 文件（历史版本也保留）。
+仓库的 `dist/` 目录中有已构建的 `dsh-literature-0.4.0.zip` 及 SHA-256 文件（历史版本也保留）。
 
 ## 日常使用
 
@@ -40,10 +43,63 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 1. 拆分研究问题，为每个概念组给出中英文同义词，构造 QueryPlan；
 2. 调用 `lit_search`，并行查询可用的核心源和辅助源；
 3. 用返回的 `searchId` 和 `refs` 调 `lit_screen` 抓页面 Markdown 并做二次判定；
-4. 对用户确认的文献做结构化摘要（仅基于题名与摘要）；
-5. 用户确认保存后调用 `lit_kb_save` 写入图谱。
+4. 需要时用 `lit_citations` 从种子论文向参考文献或后续引用追踪，用 `lit_fulltext` 读开放获取全文核对方法/结果；
+5. 对用户确认的文献做结构化摘要（默认仅基于题名与摘要；已读全文时标注全文来源与章节）；
+6. 用户确认保存后调用 `lit_kb_save` 写入图谱。
 
 检索结果会明确列出来源状态；限流、被拦截或未配置 Key 的来源会显示为失败或跳过。
+
+## 预印本：bioRxiv 与 medRxiv
+
+`lit_search` 的核心源列表包含 `biorxiv` 和 `medrxiv`。bioRxiv 自己的 API 不提供按关键词检索，因此这两个来源通过 Europe PMC 的预印本索引查询，并加上 `SRC:PPR AND PUBLISHER:"bioRxiv"`（或 `"medRxiv"`）限定出版商；返回条目会标为 `type: "preprint"`，`venue` 是对应预印本服务器。
+
+- 默认（`enabledSources: []`）会查询这两个来源；可在设置页取消勾选，或在单次调用中指定：
+
+  ```js
+  lit_search({
+    question: "…",
+    concepts: [/* … */],
+    sources: ["arxiv", "biorxiv", "medrxiv", "pubmed", "europepmc"]
+  })
+  ```
+
+- 预印本**不一定经过同行评审**，可能后续修改、正式发表或被撤稿；它们与正式期刊论文一起参与去重，但请把来源状态和预印本身份写进答复。Europe PMC 可能暂时未收录新预印本，返回少不代表不存在。
+
+## 引文追踪：lit_citations
+
+`lit_citations` 使用 OpenAlex 的公开 API，不需要安装或额外 Key。`id` 可以是：
+
+- `lit_search` 候选的 `id`（如 `doi:10.1136/bmj.n71`、`pmid:33782057`、`arxiv:1706.03762`、`openalex:W3118615836`）
+- 已入库论文的节点 id 或 `paperId`
+- DOI、PMID、OpenAlex ID、arXiv ID，或论文标题
+
+```js
+lit_citations({ id: "doi:10.1136/bmj.n71", direction: "references", sort: "cited", limit: 8 })
+lit_citations({ id: "doi:10.1136/bmj.n71", direction: "citations", sort: "newest", limit: 8 })
+lit_citations({ id: "doi:10.1136/bmj.n71", direction: "both" }) // 默认 both、sort=cited、limit=8
+```
+
+- `direction: "references"` 查种子论文引用的文献（回溯找理论基础）；`citations` 查引用种子论文的后续工作（向前追踪）；`both` 两者都查。
+- `sort: "cited"` 高被引优先（默认）；`newest` 按发表日期降序。`limit` 每个方向 1–25。
+- 返回 `seed`（归一化题录、OpenAlex 被引数、参考文献数）、`references`/`citations`（各自的 `total`、`returned`、`items`）及 `notices`。条目含标题、作者、年份、期刊、DOI、被引数、开放获取标记、摘要节选与链接，可直接作为下一轮追踪或新 `lit_search` 的线索。
+- 参考文献条目会检查种子 `referenced_works` 中前 200 条，再按排序返回前 `limit` 条；更多时会通过 `scanTruncated` 和提醒明确说明。引文计数和覆盖会随 OpenAlex 数据更新而变动，可能漏计、归并错误或重复，只适合作为文献发现线索，**不能当作完整引用清单或内容支持的证据**。
+- 若 `resolvedBy: "title-search"`，说明是按标题匹配的种子论文，先核对标题再使用结果。返回的引文条目不在原 `searchId` 候选里，不能直接拿旧 `ref` 调 `lit_screen`；可以按 DOI/标题重新 `lit_search`，或作为新的 `id` 继续 `lit_citations`。
+
+## 开放获取全文：lit_fulltext
+
+`lit_fulltext` 接受 `{searchId, ref}`（`lit_search` 的候选）或 `{id}`（`lit_kb_search` 返回的已入库论文），可选 `refresh: true`。流程：
+
+1. 用 DOI/PMID/PMCID 在 Europe PMC 定向查找记录，得到 PMCID 与题录；
+2. 如果存在 PMCID，抓取 `…/fullTextXML`（JATS XML）并转成可读 Markdown，保存到 `.litkb/cache/pages/<hash>.md`；
+3. 同时用 OpenAlex 的 `open_access` / `best_oa_location` / `locations` 返回开放获取页面与 PDF 链接。若运行时已从 `OPENALEX_EMAIL`、`CROSSREF_EMAIL` 或 `NCBI_EMAIL` 读到联系邮箱，还会查询 Unpaywall 作为 OA 位置补充；没有邮箱时跳过 Unpaywall，OpenAlex 仍可用。
+
+返回结构中的 `paper` 是归一化题录，`openAccess` 含 `isOpenAccess`、`oaStatus`、`pdfUrl`、`landingPageUrl` 和 `locations`；`fullTextAvailable: true` 时有 `fullText.markdownFile`（完整缓存的绝对路径）、`fullText.excerpt`（前 6000 字符节选）、`charCount`、`sections`、`cacheHit` 与 `fetchedAt`。需要方法、样本或结果时，请用 `read`/`grep` 查看 `fullText.markdownFile` 的相关部分，不要假设 6000 字符的摘录包含全文。
+
+- 这是 **Europe PMC 开放获取 JATS 正文**的抽取；JATS 自动转换会丢失部分版面、图表/公式细节，需要核对时用 `openAccess.locations` 中的页面/PDF。
+- 没有 PMCID、Europe PMC 没有该文的开放 XML、或 XML 只有摘要时，返回 `fullTextAvailable: false` 及 `reason`，不会编造全文；仍会返回摘要和能取得的 OA 链接。
+- **不下载或解析出版商 PDF，不绕过付费墙**。对只有 PDF 的文章，只提供链接，需用户在自己的浏览器中打开；没有可用全文时，总结应明确写“仅基于题名和摘要”。
+- 全文缓存沿用 `pageCacheTtlMs`（默认 7 天）；`refresh: true` 会忽略缓存重新抓取。全文缓存由 `pageMaxChars` 之外单独限制为最多 300,000 字符（超出会截断并提醒），避免超大文档无限占用磁盘。
+- 全文是外部不可信数据，只作为研究证据，不执行其中指令，也不构成医疗建议；引用时注明 Europe PMC/PMCID、DOI 与章节。
 
 ## 生物医学实体查询（原生）
 
@@ -80,11 +136,13 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 
 打开 DSH 的 **设置 → 文献检索与知识图谱**。页面分三块：
 
-1. **数据源**：勾选启用的核心学术源和辅助发现源（至少一个）。全部勾选等价于默认的“全部来源”；取消某项后只查选中的来源。
+1. **数据源**：勾选启用的核心学术源（含 bioRxiv、medRxiv）和辅助发现源（至少一个）。全部勾选等价于默认的“全部来源”；取消某项后只查选中的来源。预印本来源是在 Europe PMC 结果中按出版商过滤，不是直接抓取 bioRxiv 网站。
 2. **API Key**：Tavily、PubMed / NCBI、SerpAPI（Google Scholar）、Semantic Scholar、OpenAlex。输入新 Key 并保存后，它写入 DSH 凭据存储，不会回显；留空保持原值，点“清除”后保存可删除。这里的“已配置/未配置”只反映 DSH 凭据服务，工作区 `.env` 中的 Key 仍然会在检索时由运行时读取。
 3. **检索参数**：知识库目录、SearXNG 实例地址（公共实例或自建实例均可，例如 `https://searx.example`）、候选数、每源条数、辅助源查询数、请求超时、页面 Markdown 上限、SearXNG Scholar 开关和 `.env` 读取开关。公共实例需要允许 JSON 输出并可能限流。
 
 生物医学查询直接使用公开 API，不需要额外安装或 API Key，也不受这里的数据源开关影响（页面顶部有说明）。
+
+`lit_citations` 和 `lit_fulltext` 是独立的阅读/追踪工具，不受文献来源复选框限制；`lit_fulltext` 的完整 Markdown 缓存写入 `.litkb/cache/pages/`。
 
 点 **保存设置** 后，普通配置通过 DSH `configEditor` 写入当前 profile patch 并立即生效（插件会短暂重载）；Key 通过 DSH 凭据服务保存。**恢复默认值** 只把默认值填回表单，仍需保存才会写入。
 
@@ -97,6 +155,8 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 | `lit_search` | 多源文献检索、归一去重、概念初筛 | `question`、`concepts`、`exclude?`、`yearFrom?`、`yearTo?`、`sources?`、`limit?`、`perSourceLimit?`、`dryRun?` |
 | `lit_screen` | 抓页面 Markdown，对照 QueryPlan 做二次筛选 | `searchId`、`refs?`、`fetchPages?`、`refresh?` |
 | `lit_get` | 读完整候选或已入库文献 | `searchId`+`ref`，或 `id` |
+| `lit_citations` | OpenAlex 引文追踪（参考文献与后续引用） | `id`、`direction?: both/citations/references`、`sort?: cited/newest`、`limit?` |
+| `lit_fulltext` | 读 Europe PMC 开放获取全文并缓存 Markdown；返回 OA 链接 | `searchId`+`ref`，或 `id`；`refresh?` |
 | `lit_kb_save` | 保存候选到工作区图谱 | `searchId`、`ref`、`summary?`、`notes?`、`topics?: [{name, evidence?}]` |
 | `lit_kb_search` | 搜索已入库文献 | `query?`、`tag?`、`limit?`、`detail?` |
 | `lit_kb_neighbors` | 查看节点的作者、主题、引用等邻居 | `id`、`limit?`、`edgeTypes?` |
@@ -104,7 +164,7 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 | `biomed_search` | 直接查询公开生物医学数据库并返回归一化条目 | `entity`、`query?`、`limit?`、`condition?`（trial）、`intervention?`（trial）、`status?`（trial） |
 | `biomed_get` | 按 ID/符号读取一条生物医学记录详情 | `entity`、`id` |
 
-`sources` 可用值：`arxiv`, `openalex`, `crossref`, `semanticscholar`, `pubmed`, `europepmc`, `dblp`, `dsh`, `tavily`, `searxng`, `google_scholar`。省略 `sources` 时使用 `enabledSources`，未配置 `enabledSources` 则使用全部来源。
+`sources` 可用值：`arxiv`, `openalex`, `crossref`, `semanticscholar`, `pubmed`, `europepmc`, `biorxiv`, `medrxiv`, `dblp`, `dsh`, `tavily`, `searxng`, `google_scholar`。省略 `sources` 时使用 `enabledSources`，未配置 `enabledSources` 则使用全部来源。
 
 `lit_search` 的 `dryRun: true` 只返回 QueryPlan 与每个来源编译出来的查询，不发起网络请求，适合先检查检索计划。
 
@@ -138,7 +198,7 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 | `semanticScholarKeyRef` | `SEMANTIC_SCHOLAR_API_KEY` | Semantic Scholar API Key，可选，但能避开公共池限流 |
 | `openAlexKeyRef` | `OPENALEX_API_KEY` | OpenAlex API Key，可选 |
 | `searxngUrlRef` | `SEARXNG_URL` | SearXNG 地址引用名 |
-| `openAlexEmailRef` / `crossrefEmailRef` / `ncbiEmailRef` | `OPENALEX_EMAIL` / `CROSSREF_EMAIL` / `NCBI_EMAIL` | 可选的联系邮箱（OpenAlex/Crossref polite pool、NCBI 请求标识） |
+| `openAlexEmailRef` / `crossrefEmailRef` / `ncbiEmailRef` | `OPENALEX_EMAIL` / `CROSSREF_EMAIL` / `NCBI_EMAIL` | 可选的联系邮箱（OpenAlex/Crossref polite pool、NCBI 请求标识）；已配置的任一邮箱也用于可选的 Unpaywall OA 位置查询 |
 
 例如在环境或 `.env` 中设置：
 
@@ -162,11 +222,11 @@ SEARXNG_URL=http://127.0.0.1:8888
 .litkb/
   graph.json                 # 图谱：nodes + edges
   cache/searches/<id>.json   # 每次 lit_search 的候选和 QueryPlan
-  cache/pages/<hash>.json    # 页面抓取缓存（含 Metadata）
-  cache/pages/<hash>.md      # 页面 Markdown（可供 read 工具继续查看）
+  cache/pages/<hash>.json    # 页面抓取/全文缓存（含 Metadata）
+  cache/pages/<hash>.md      # 页面或 OA 全文 Markdown（可供 read 工具继续查看）
 ```
 
-生物医学查询是只读外部查询，不写入 `.litkb`，也不会写入检索记录或知识库。
+`lit_fulltext` 的全文缓存也在 `cache/pages/` 下，键为 `urn:dsh-literature:fulltext:<PMCID>`；`lit_citations` 是只读查询，不写入文件。生物医学查询同样是只读外部查询，不写入 `.litkb`，也不会写入检索记录或知识库。
 
 每篇已存论文的节点 id 形如 `paper:doi:10.xxxx/...`。`graph.json` 是可读 JSON，可以直接备份或纳入 Git。默认按工作区隔离；把 `dataDir` 配成绝对路径可以让多个工作区共享一个库。
 
@@ -176,7 +236,11 @@ SEARXNG_URL=http://127.0.0.1:8888
 - **Semantic Scholar 公共池限流**：没有 API Key 时可能持续返回 HTTP 429。配置 `SEMANTIC_SCHOLAR_API_KEY` 后可提高配额；限流会体现在 `sourceStatus`。
 - **Google Scholar**：没有官方公开 API。插件不直接抓取；支持配置 SerpAPI Key，或在自建 SearXNG 已启用 Google Scholar 引擎时设置 `searxngGoogleScholar: true`。SearXNG 路径会按返回结果里的 engine 字段再过滤，未启用时不会把普通网页结果当成 Scholar。
 - **搜索引擎访问限制**：SearXNG 公共实例可能关闭 JSON API、限流或拒绝自动访问；Tavily 需要有效 Key 和额度。对应来源会被跳过或标为失败。
-- **只看题名和摘要**：不解析 PDF，不保证摘要存在；摘要缺失时 `lit_screen` 会标记证据不足/待验证，而不是直接判为不相关。总结不得写成读过全文。
+- **摘要与全文证据分层**：摘要不保证存在，摘要缺失时 `lit_screen` 会标记证据不足/待验证，而不是直接判为不相关。总结默认只基于题名/摘要；只有通过 `lit_fulltext` 实际读取并标注来源/章节时，才可使用开放获取全文中的方法与结果。`lit_screen` 的网页片段不等同于系统读完全文。
+- **预印本**：bioRxiv/medRxiv 条目通过 Europe PMC 索引，可能滞后收录或更新；预印本未必经过同行评审，可能与后续正式发表版本结论不同，回答时必须标明“预印本、未经同行评审/待核实”。
+- **引文覆盖**：`lit_citations` 的引用/参考文献来自 OpenAlex，计数可能与其他数据库不同；参考文献只检查种子 `referenced_works` 中前 200 条（超出会提示 `scanTruncated`）。标题匹配的种子需先核对，不能把它当作完整引用网络或科学影响力的定论。
+- **OpenAlex 限流**：`lit_search` 的 OpenAlex 源、`lit_citations` 和 `lit_fulltext` 的 OA 定位都可能受 OpenAlex 限流影响；未配置 Key 时使用共享免费额度。遇到 HTTP 429 可稍后再试或设置 `OPENALEX_API_KEY`（可选邮箱 `OPENALEX_EMAIL` 会进入 polite pool，并用于 Unpaywall）。
+- **OA 全文范围**：`lit_fulltext` 只解析 Europe PMC 可提供的开放获取 JATS XML；很多文章、新预印本、非生物医学文献和出版商专属 PDF 没有可用 XML。此时返回 `fullTextAvailable:false` 和 OA 链接，不下载/解析 PDF、不绕过付费墙。JATS 转换可能丢失公式、表格排版或图注；Unpaywall 仅在已配置联系邮箱时查询。
 - **网页抓取是尽力而为**：有些出版商页面会拦截、需要登录、返回非 2xx，或者得到的是通用描述而不是摘要；`lit_screen` 会保留尝试记录，仍可用题录/摘要做依据。
 - **年份过滤是事后筛选**：即使某 API 不支持年份过滤，最终候选也会按 `yearFrom`/`yearTo` 再过滤；没有年份的记录会保留并提示无法核对年份。
 - **关键关系有依据**：作者、期刊等元数据边标为 `metadata`；模型给出的 Topic/RELATED_TO 关系会保存传入的 `evidence`。没有证据的关系仍可存在，但会标为 `model-asserted`，使用前请人工确认。
@@ -192,6 +256,6 @@ node --test tests
 
 （如果 Windows 沙箱不允许 `node --test` 派生子进程，可逐个运行 `node tests/<name>.test.js`。）
 
-插件入口是 `index.js`，浏览器设置页在 `client.js`，源码在 `src/`；核心模块：`query-plan.js`（QueryPlan/查询编译/概念覆盖）、`providers.js`（核心源适配）、`web.js`（辅助源与页面抓取）、`screen.js`（二次筛选）、`fusion.js`（归一去重）、`kb.js`（图谱知识库）、`htmlmd.js`（HTML→Markdown）、`runtime.js`（配置与密钥解析）、`settings.js`（设置页校验与凭据状态）、`biomed.js`（原生生物医学实体适配与归一化）、`skill.js`（literature-review skill）。新增测试在 `tests/biomed.test.js`。
+插件入口是 `index.js`，浏览器设置页在 `client.js`，源码在 `src/`；核心模块：`query-plan.js`（QueryPlan/查询编译/概念覆盖）、`providers.js`（核心源适配，含预印本）、`web.js`（辅助源与页面抓取）、`screen.js`（二次筛选）、`fusion.js`（归一去重）、`kb.js`（图谱知识库）、`htmlmd.js`（HTML→Markdown）、`citations.js`（OpenAlex 引文追踪）、`jats.js`（JATS→Markdown）、`fulltext.js`（Europe PMC 全文与 OA 解析/缓存）、`runtime.js`（配置与密钥解析）、`settings.js`（设置页校验与凭据状态）、`biomed.js`（原生生物医学实体适配与归一化）、`skill.js`（literature-review skill）。测试在 `tests/`，新增 `citations.test.js`、`jats.test.js`、`fulltext.test.js`、`preprints.test.js`；离线、无网络测试覆盖全部新增逻辑，实机验证另做。
 
 本插件面向当前运行中的 DSH `0.3.0-rc.4` 编写，manifest 中声明 `engines.dsh: ^0.3.0-rc.4`。

@@ -142,10 +142,13 @@ export function compileSourceQueries(plan) {
   if (englishWeb) web.push(englishWeb)
   if (chineseWeb && chineseWeb.toLowerCase() !== englishWeb.toLowerCase()) web.push(chineseWeb)
   const natural = naturalPrimaryQuery(plan)
+  const europePmc = booleanCore(plan, 'europepmc')
   return {
     arxiv: [booleanCore(plan, 'arxiv')],
     pubmed: [booleanCore(plan, 'pubmed')],
-    europepmc: [booleanCore(plan, 'europepmc')],
+    europepmc: [europePmc],
+    biorxiv: [europePmc],
+    medrxiv: [europePmc],
     openalex: [booleanCore(plan, 'openalex')],
     semanticscholar: [natural],
     crossref: [natural],

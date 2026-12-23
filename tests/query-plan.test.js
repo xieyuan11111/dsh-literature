@@ -33,6 +33,8 @@ test('compileSourceQueries builds boolean queries per source and bilingual web q
   assert.match(queries.arxiv[0], /\) AND \(/)
   assert.match(queries.pubmed[0], /"large language model"\[tiab\]/)
   assert.match(queries.europepmc[0], /TITLE_ABS:"large language model"/)
+  assert.equal(queries.biorxiv[0], queries.europepmc[0])
+  assert.equal(queries.medrxiv[0], queries.europepmc[0])
   assert.match(queries.openalex[0], /"large language model" OR "LLM"/)
   assert.equal(queries.semanticscholar.length, 1)
   assert.match(queries.semanticscholar[0], /large language model academic writing/)

@@ -1,10 +1,12 @@
 # @local/dsh-literature — Host + Web Client DSH bundle.
 #
-# Registers the lit_* literature tools, biomed_search / biomed_get (native
-# biomedical lookup; no BioMCP install), and the bundled `literature-review`
-# skill. Everything works without API keys: missing optional sources are
-# skipped and reported. Keys are read from DSH credentials (preferred) or
-# environment variables — never store secret values in this file.
+# Registers the lit_* literature tools (incl. OpenAlex citation tracking and
+# Europe PMC open-access full text), bioRxiv/medRxiv preprints through Europe
+# PMC, biomed_search / biomed_get (native biomedical lookup; no BioMCP install),
+# and the bundled `literature-review` skill. Everything works without API keys:
+# missing optional sources are skipped and reported. Keys are read from DSH
+# credentials (preferred) or environment variables — never store secret values
+# in this file.
 #
 # Optional overrides (all fields have defaults):
 #   dataDir: .litkb                 # per-workspace knowledge base folder
@@ -22,8 +24,10 @@
 # Settings-page writes are saved into the profile patch by configEditor.
 #
 # Recognised credential references (configurable through *_REF fields):
-#   TAVILY_API_KEY, NCBI_API_KEY (or PUBMED_API_KEY),
+#   TAVILY_API_KEY, NCBI_API_KEY (or PUBMED_API_KEY) for PubMed/ClinVar,
 #   SERPAPI_API_KEY, SEMANTIC_SCHOLAR_API_KEY, SEARXNG_URL
+# Optional polite-pool / OA email refs: OPENALEX_EMAIL, CROSSREF_EMAIL,
+# NCBI_EMAIL (also used for Unpaywall when present).
 
 - insert:
     - id: dsh-literature

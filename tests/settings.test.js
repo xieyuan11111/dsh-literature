@@ -138,6 +138,8 @@ test('settings route serves GET state and POST config/keys through the Host serv
   }
   apply(ctx, { limit: 12 })
   assert.ok(tools.has('lit_search'))
+  assert.ok(tools.has('lit_citations'))
+  assert.ok(tools.has('lit_fulltext'))
   assert.ok(tools.has('biomed_search'))
   assert.ok(tools.has('biomed_get'))
   assert.equal(skill.name, 'literature-review')
@@ -149,7 +151,7 @@ test('settings route serves GET state and POST config/keys through the Host serv
   assert.equal(getRes.statusCode, 200)
   const snapshot = JSON.parse(getRes.body)
   assert.equal(snapshot.ok, true)
-  assert.equal(snapshot.version, '0.3.0')
+  assert.equal(snapshot.version, '0.4.0')
   assert.equal(snapshot.sources.length, ALL_SOURCES.length)
   assert.equal(snapshot.config.limit, 12)
   assert.equal(snapshot.canEditConfig, true)
