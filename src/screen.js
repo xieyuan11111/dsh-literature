@@ -84,6 +84,7 @@ function ruleVerdictOf(coverage, evidenceAvailable) {
  */
 export async function screenPaper(paper, plan, options) {
   const urls = candidatePageUrls(paper)
+  const unplanned = plan?.unplanned === true
   const attempts = []
   let page = null
   if (options.fetchPages !== false) {
@@ -117,7 +118,7 @@ export async function screenPaper(paper, plan, options) {
   })
   const yearCheck = yearConstraint(paper, plan)
   const evidenceAvailable = Boolean(abstractUsed || (page?.ok && pageForMatch))
-  const ruleVerdict = ruleVerdictOf(coverage, evidenceAvailable)
+  const ruleVerdict = unplanned ? 'unplanned' : ruleVerdictOf(coverage, evidenceAvailable)
   const pageInfo = page
     ? {
       fetched: true,
@@ -165,9 +166,10 @@ export async function screenPaper(paper, plan, options) {
     ruleVerdict,
     yearConstraint: yearCheck,
     notes: [
+      ...(unplanned ? ['导入题录没有 QueryPlan：这里只提供题名/摘要/页面证据，请自行判断相关性，不按概念覆盖自动评分。'] : []),
       ...(page ? [] : ['页面未抓取或抓取失败：判定主要基于题名与摘要']),
       ...yearCheck.notes,
-      ...(ruleVerdict === 'insufficient' ? ['缺少可判断的摘要/页面；请标记为待验证，不要直接判为不相关'] : []),
+      ...(!unplanned && ruleVerdict === 'insufficient' ? ['缺少可判断的摘要/页面；请标记为待验证，不要直接判为不相关'] : []),
     ],
   }
 }

@@ -16,13 +16,14 @@ import {
   userAgent,
 } from './util.js'
 import { parseOpenAlex } from './providers.js'
+import { fetchCitationContexts } from './semantic.js'
 
 const OPENALEX_WORKS = 'https://api.openalex.org/works'
 const WORK_SELECT = [
   'id', 'doi', 'display_name', 'title', 'publication_year', 'publication_date',
   'authorships', 'primary_location', 'locations', 'abstract_inverted_index',
   'cited_by_count', 'referenced_works', 'referenced_works_count', 'type',
-  'open_access', 'best_oa_location', 'ids', 'language',
+  'open_access', 'best_oa_location', 'ids', 'language', 'related_works',
 ].join(',')
 const REFERENCE_SCAN_CAP = 200
 const REFERENCE_CHUNK_SIZE = 50
@@ -246,6 +247,37 @@ function normalizeLimit(value) {
   return parsed
 }
 
+function normalizeContextLimit(value) {
+  if (value === undefined || value === null || value === '') return 10
+  const parsed = Number.parseInt(String(value), 10)
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 50) throw badInput('contextLimit 必须是 1–50 的整数。')
+  return parsed
+}
+
+export function citationSeedSummary(raw, paper) {
+  return seedSummary(raw, paper)
+}
+
+export async function fetchOpenAlexWorksByIds(ids, options = {}) {
+  const wanted = uniqueStrings((Array.isArray(ids) ? ids : []).map(value => normalizeOpenAlexId(value)).filter(Boolean))
+  if (wanted.length === 0) return []
+  const request = createRequest(options)
+  const found = new Map()
+  for (let offset = 0; offset < wanted.length; offset += REFERENCE_CHUNK_SIZE) {
+    const chunk = wanted.slice(offset, offset + REFERENCE_CHUNK_SIZE)
+    const url = openAlexUrl(OPENALEX_WORKS, {
+      filter: `openalex_id:${chunk.join('|')}`,
+      'per-page': String(chunk.length),
+      select: WORK_SELECT,
+    }, options)
+    const response = await openAlexGet(url, request)
+    for (const paper of parseOpenAlex(response?.data)) {
+      if (paper.openalexId) found.set(paper.openalexId, paper)
+    }
+  }
+  return wanted.map(id => found.get(id)).filter(Boolean)
+}
+
 export async function searchCitations(input = {}, options = {}) {
   const args = input && typeof input === 'object' ? input : {}
   const id = typeof args.id === 'string' ? args.id.trim() : ''
@@ -255,6 +287,8 @@ export async function searchCitations(input = {}, options = {}) {
   const sort = args.sort === undefined || args.sort === null || args.sort === '' ? 'cited' : String(args.sort).toLowerCase()
   if (!SORTS.has(sort)) throw badInput('sort 只能是 cited 或 newest。')
   const limit = normalizeLimit(args.limit)
+  const includeContexts = args.contexts === true || args.includeContexts === true
+  const contextLimit = normalizeContextLimit(args.contextLimit)
 
   const resolved = await resolveOpenAlexWork(id, options)
   const seed = seedSummary(resolved.raw, resolved.paper)
@@ -293,6 +327,20 @@ export async function searchCitations(input = {}, options = {}) {
     const citing = await fetchCitingWorks(seed.openalexId, limit, sort, options)
     result.citations = { total: citing.total, returned: citing.items.length, items: citing.items }
   }
+  if (includeContexts) {
+    try {
+      result.citationContexts = await fetchCitationContexts(seed, contextLimit, options)
+      result.notices.push('引文语境来自 Semantic Scholar 的公开上下文抽取；语境可能只是摘录或其中一句，不能代替原文核对。')
+    } catch (error) {
+      if (options.signal?.aborted) throw error
+      result.citationContexts = {
+        available: false,
+        source: 'Semantic Scholar',
+        reason: error?.message ?? String(error),
+      }
+      result.notices.push(`引文语境未取得：${error?.message ?? String(error)}`)
+    }
+  }
   return result
 }
 
@@ -301,4 +349,5 @@ export const citationInternals = {
   sortWorks,
   seedSummary,
   normalizeLimit,
+  normalizeContextLimit,
 }

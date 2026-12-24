@@ -68,3 +68,16 @@ test('screenPaper reports missing evidence as insufficient instead of irrelevant
     assert.equal(result.coverage.covered, 0)
   } finally { await rm(dir, { recursive: true, force: true }) }
 })
+
+test('imported records without a QueryPlan are marked unplanned, not judged irrelevant', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'lit-screen-'))
+  try {
+    const importedPlan = { question: '导入文献', concepts: [], exclude: [], yearFrom: null, yearTo: null, unplanned: true }
+    const result = await screenPaper(candidate, importedPlan, { fetchPages: false, dataDir: dir })
+    assert.equal(result.ruleVerdict, 'unplanned')
+    assert.equal(result.coverage.total, 0)
+    assert.equal(result.abstractSource, 'api')
+    assert.ok(result.notes.some(note => note.includes('导入题录没有 QueryPlan')))
+    assert.ok(!result.notes.some(note => note.includes('缺少可判断的摘要')))
+  } finally { await rm(dir, { recursive: true, force: true }) }
+})
