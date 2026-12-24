@@ -108,7 +108,7 @@ test('fulltext retrieves Europe PMC JATS, resolves OA links, caches Markdown and
     assert.equal(refreshed.fullText.cacheHit, false)
     assert.equal(xmlCalls, 2)
   } finally {
-    await rm(dataDir, { recursive: true, force: true })
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
 
@@ -146,7 +146,7 @@ test('fulltext reports unavailable OA XML and still returns OA links', async () 
     assert.equal(xmlCalls, 1)
     assert.ok(missingXml.notices.some(notice => notice.includes('不会下载或解析出版商 PDF')))
   } finally {
-    await rm(dataDir, { recursive: true, force: true })
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })
 
@@ -177,6 +177,6 @@ test('Europe PMC lookup chooses OA record, falls back cleanly and identifier nor
     assert.match(none.reason, /PMCID/u)
     assert.ok(none.notices.some(notice => notice.includes('OpenAlex 的开放获取位置查询未成功')))
   } finally {
-    await rm(dataDir, { recursive: true, force: true })
+    await rm(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })

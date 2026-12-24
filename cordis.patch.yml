@@ -2,8 +2,8 @@
 #
 # Registers the lit_* literature tools (including OpenAlex citation tracking,
 # Semantic Scholar contexts/recommendations, Europe PMC open-access full text,
-# RIS/BibTeX/CSL-JSON/CSV/Markdown import-export, and read-only Zotero 7+
-# local-API import), bioRxiv/medRxiv preprints through Europe PMC,
+# RIS/BibTeX/CSL-JSON/CSV/Markdown import-export, read-only Zotero 7+
+# local-API import, and SHA-256-verified GitHub self-update checks), bioRxiv/medRxiv preprints through Europe PMC,
 # biomed_search / biomed_get (native biomedical lookup; no BioMCP install),
 # and the bundled `literature-review` skill. Everything works without API keys:
 # missing optional sources are skipped and reported. Keys are read from DSH

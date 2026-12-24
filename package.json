@@ -1,8 +1,8 @@
 {
   "name": "@local/dsh-literature",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "private": true,
-  "description": "Literature search across journals and preprints, citation tracking with contexts, related-paper discovery, open-access full text, RIS/BibTeX/CSL-JSON/CSV import and export, read-only Zotero integration, screening, summaries, a lightweight graph knowledge base, and native biomedical entity lookup for DeepSeek Harness.",
+  "description": "Literature search across journals and preprints, citation tracking with contexts, related-paper discovery, open-access full text, RIS/BibTeX/CSL-JSON/CSV import and export, read-only Zotero integration, screening, summaries, a lightweight graph knowledge base, native biomedical entity lookup, and GitHub release update checks with verified in-place updates for DeepSeek Harness.",
   "type": "module",
   "main": "index.js",
   "exports": {

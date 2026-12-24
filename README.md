@@ -16,6 +16,7 @@
 - **引文语境与相关文献（v0.5.0）**：`lit_citations({..., contexts:true})` 通过 Semantic Scholar 获取施引文献的 `contexts`（引用原句）、`intents` 和 `isInfluential`；`lit_related` 用 OpenAlex `related_works` 和 Semantic Scholar 推荐扩展相关论文，两个来源独立降级。
 - **导入导出（v0.5.0）**：`lit_export` 把检索/导入记录或知识库导出为 RIS、BibTeX、CSL-JSON、CSV、Markdown；`lit_import` 导入 RIS/BibTeX/CSL-JSON/CSV 为可筛选、可入库的 `searchId`。RIS/BibTeX/CSL-JSON 可直接与 Zotero 交换。
 - **Zotero 本地导入（v0.5.0）**：`lit_zotero` 只读访问本机 Zotero 7+ Local API，可列集合、预览题录、导入顶层题录/集合；不读取附件或全文、不修改 Zotero 文库。
+- **插件自检与更新（v0.6.0）**：设置页新增“插件更新”面板，可检查 GitHub 上的最新版本，在用户确认后下载发布包、校验 SHA-256、备份被替换的文件并原地更新；`lit_update` 工具提供同样的 `check` / `apply` 能力。设置页还会在界面版本与 Host 插件版本不一致时提示刷新，并提供“刷新界面”按钮。
 - **总结**：`literature-review` skill 默认只基于题名和摘要输出结构化摘要并标注“仅基于题名和摘要”；只有在使用 `lit_fulltext` 实际读取开放获取全文并注明章节时，才允许写入全文中的方法与结果。
 - **轻量图谱知识库**：每篇文献为 Paper 节点，另有 Author / Venue / Topic 节点；边为 `AUTHORED_BY`、`PUBLISHED_IN`、`HAS_TOPIC`、`CITES`、`RELATED_TO`。默认存在当前工作区的 `.litkb/graph.json`，无外部数据库或依赖。
 - **没有做的事**：不下载或解析出版商 PDF 全文、不绕过付费墙、不直接爬 Google Scholar、不内置任何 API Key；不做本地向量/混合语义检索。
@@ -25,7 +26,7 @@
 
 这是一个 Host + Web Client bundle，没有构建步骤和第三方依赖。在 DSH 中通过 **Plugin Manager → 添加插件** 选择本目录，或让 DSH 使用 `plugin_manager` 的 `install_bundle` 指向本目录。安装后插件会影响当前 profile 的所有会话，并在设置侧栏增加“文献检索与知识图谱”页面。
 
-从分发的 `dsh-literature-0.5.0.zip` 安装时，先解压出里面的 `dsh-literature` 目录（确认该目录下直接有 `package.json`、`cordis.patch.yml` 和 `client.js`），再把**这个目录**作为本地插件添加；不要直接选择 zip 文件。
+从分发的 `dsh-literature-0.6.0.zip` 安装时，先解压出里面的 `dsh-literature` 目录（确认该目录下直接有 `package.json`、`cordis.patch.yml` 和 `client.js`），再把**这个目录**作为本地插件添加；不要直接选择 zip 文件。
 
 也可以直接克隆源码仓库，然后添加其中的 `dsh-literature` 目录（本仓库根目录就是插件目录）：
 
@@ -33,7 +34,7 @@
 git clone https://github.com/xieyuan11111/dsh-literature.git
 ```
 
-仓库的 `dist/` 目录中有已构建的 `dsh-literature-0.5.0.zip` 及 SHA-256 文件（历史版本也保留）。
+仓库的 `dist/` 目录中有已构建的 `dsh-literature-0.6.0.zip` 及 SHA-256 文件（历史版本也保留）。
 
 ## 日常使用
 
@@ -50,6 +51,7 @@ Agent 会加载 `literature-review` skill，按以下顺序工作：
 5. 已有 Zotero 或题录文件时，用 `lit_zotero`/`lit_import` 导入为 `searchId` 继续筛选，或把结果用 `lit_export` 导出为 RIS/BibTeX/CSL-JSON；
 6. 对用户确认的文献做结构化摘要（默认仅基于题名与摘要；已读全文时标注全文来源与章节）；
 7. 用户确认保存后调用 `lit_kb_save` 写入图谱。
+8. 需要升级插件本身时，可在设置页的“插件更新”点击“检查更新”/“立即更新”，或让 Agent 调用 `lit_update({ action: "check" })` 后再确认 `apply`。
 
 检索结果会明确列出来源状态；限流、被拦截或未配置 Key 的来源会显示为失败或跳过。
 
@@ -183,6 +185,52 @@ lit_zotero({ action: "import", q: "melanoma", limit: 50 })
 - **只读**：本插件不会写入、修改或删除 Zotero 文库，也不会触发 Zotero 同步。要把本插件的结果放进 Zotero，请用 `lit_export` 生成 RIS/BibTeX/CSL-JSON 后在 Zotero 里“文件 → 导入”。Zotero 10+ 的本地写入需要用户在 Zotero 界面授权 API key，本插件当前不实现该交互。
 - Zotero 对题录的字段因条目类型而异。插件会提取标题、作者、年份、期刊/会议/预印本仓库、摘要、DOI、URL，以及 `Extra` 中的 `PMID:`、`PMCID:`、`arXiv:` 和 `archiveID`；不认识的字段不会自动转换。导入后的记录仍应按需核对。
 
+## 插件更新与设置页刷新
+
+### 设置页“插件更新”
+
+设置页顶部显示当前插件版本，并提供“检查更新”按钮。检查会查询公开仓库 `xieyuan11111/dsh-literature` 的 GitHub Releases 与 Tags（取语义版本最新的可用发布）；如果只有标签没有 Release 资产，则使用该标签下 `dist/dsh-literature-<version>.zip` 和对应的 `.sha256` 文件。发现新版本时，面板会显示最新版本、来源类型、发布说明（如果发布提供）和 GitHub 链接。
+
+点击“立即更新”后，Host 才会：
+
+1. 下载对应版本的 zip 与 `.sha256`（API contents 失败时尝试 raw 地址）；
+2. 要求 SHA-256 校验值存在且与下载包一致，否则拒绝安装；
+3. 在内存中解压并检查 ZIP 条目：只接受普通文件，拒绝路径穿越、符号链接、加密条目、未知文件、错误的包名或版本；
+4. 把将被替换的现有文件备份到 DSH profile 目录之外（默认 `<DSH_PROFILE_DIR>/.dsh-literature-updates/backups/<version>-<time>-<random>/`，没有 profile 环境变量时使用系统临时目录）；
+5. 逐个写入新文件；任一写入失败会尝试用备份恢复；
+6. 请求 DSH 刷新客户端 bundle 并重新组合 profile，页面收到结果后自动刷新。
+
+更新不会自动进行，也不会自动降级：`lit_update({ action: "apply" })` 在已是最新版本时只返回 `upToDate:true`；`allowSameVersion:true` 仅用于重新安装当前最新版本（相同版本），当前版本比 GitHub 最新版本更新时会取消安装。接口返回的 `backupDir` 可用于手动恢复；`src/update.js` 也导出 `restoreBackup(backupDir, packageDir)`。更新是原地写入插件目录的；如果当前插件是通过 `link:` 指向本地 Git 工作区，发布包会覆盖其中同名文件，**未提交的本地修改会先被备份但不会保留在工作区**，更新前请先提交或暂存自己的改动。
+
+如果 GitHub API 不可达、限流（403/429）、下载超时、缺少校验文件或校验失败，页面会显示错误，当前已安装文件保持不变。
+
+### 为什么设置页可能显示旧内容
+
+设置页的界面代码来自 `client.js`，通过 DSH 的 Client Modules / HMR 提供给已打开的页面。以下情况可能让页面仍显示旧界面：
+
+- 打开设置页时 `client.js` 尚未被 DSH 的 HMR 重建；旧页面不会自动知道新增的控件；
+- 插件被重新加载或升级后，浏览器里的旧模块还在运行，而 Host 已经是新版本；
+- 桌面端或浏览器缓存了旧的页面脚本。
+
+v0.6.0 的修复与提示：
+
+- Host 在插件激活后主动调用一次 `clientModules.rebuilt('@local/dsh-literature')`，补发当前 `client.js` 的 revision；正常 HMR 下已是最新时为空操作；
+- 设置页客户端内置 `CLIENT_VERSION`，与 Host 返回的 `state.version` 比较；不一致时显示版本不匹配提示和“刷新界面”按钮；
+- 更新安装完成后会请求 Host 重新加载并自动刷新页面；
+- 首次从 v0.5.0 或更早版本升级到 v0.6.0 时，旧页面本身没有“插件更新”面板和版本提示，需要**手动刷新一次 DSH 窗口或重启 DSH**（或按 `Ctrl+R` 重新加载页面）才会看到新界面。之后再升级会由新界面提示并自动刷新。
+
+### `lit_update` 工具
+
+```js
+lit_update({ action: "check" })
+lit_update({ action: "apply" })
+lit_update({ action: "apply", allowSameVersion: true }) // 仅重装当前最新版本
+```
+
+- `check` 只读查询，不下载、不写文件；返回当前版本、最新版本、`updateAvailable`、来源、`checkedAt`、最新版本的 `name` / `notes` / `htmlUrl`。
+- `apply` 执行与设置页“立即更新”相同的校验、备份和更新流程；只有用户明确要求更新插件时才应调用。
+- 设置页对应的 Host 路由是 `POST /dsh-literature/update/check` 和 `POST /dsh-literature/update/apply`，请求体为 JSON 对象（可为 `{}`），沿用 Web 服务默认访问控制。
+
 ## 生物医学实体查询（原生）
 
 这一部分的功能设计参考了 BioMCP 的实体检索场景，但在 `dsh-literature` 内直接调用公开接口实现，**不安装 BioMCP、不启动 MCP 进程、不加入第三方包**。网络请求直接由插件进程发出；除了可选的 `NCBI_API_KEY`（用于 ClinVar 的 E-utilities 限额），不需要 Key。
@@ -216,7 +264,7 @@ lit_zotero({ action: "import", q: "melanoma", limit: 50 })
 
 ## 设置页
 
-打开 DSH 的 **设置 → 文献检索与知识图谱**。页面分三块：
+打开 DSH 的 **设置 → 文献检索与知识图谱**。页面顶部是“插件更新”面板（见上节），下面分三块：
 
 1. **数据源**：勾选启用的核心学术源（含 bioRxiv、medRxiv）和辅助发现源（至少一个）。全部勾选等价于默认的“全部来源”；取消某项后只查选中的来源。预印本来源是在 Europe PMC 结果中按出版商过滤，不是直接抓取 bioRxiv 网站。
 2. **API Key**：Tavily、PubMed / NCBI、SerpAPI（Google Scholar）、Semantic Scholar、OpenAlex。输入新 Key 并保存后，它写入 DSH 凭据存储，不会回显；留空保持原值，点“清除”后保存可删除。这里的“已配置/未配置”只反映 DSH 凭据服务，工作区 `.env` 中的 Key 仍然会在检索时由运行时读取。
@@ -228,7 +276,7 @@ lit_zotero({ action: "import", q: "melanoma", limit: 50 })
 
 点 **保存设置** 后，普通配置通过 DSH `configEditor` 写入当前 profile patch 并立即生效（插件会短暂重载）；Key 通过 DSH 凭据服务保存。**恢复默认值** 只把默认值填回表单，仍需保存才会写入。
 
-设置页的 Host 路由是 `/dsh-literature/settings`（GET 读取状态，POST 保存），沿用了 Web 服务的默认访问控制。
+设置页的 Host 路由是 `/dsh-literature/settings`（GET 读取状态，POST 保存），更新使用 `/dsh-literature/update/check` 与 `/dsh-literature/update/apply`，均沿用 Web 服务的默认访问控制。
 
 ## 工具
 
@@ -243,6 +291,7 @@ lit_zotero({ action: "import", q: "melanoma", limit: 50 })
 | `lit_export` | 导出检索/导入记录或知识库为 RIS/BibTeX/CSL-JSON/CSV/Markdown | `source`、`format`、`searchId?`、`refs?`、`outputPath?` |
 | `lit_import` | 导入 RIS/BibTeX/CSL-JSON/CSV 文件，生成 `searchId` | `path`、`format?`、`name?` |
 | `lit_zotero` | 只读访问 Zotero Local API：列集合、预览或导入题录 | `action`、`collectionKey?`、`q?`、`tag?`、`limit?`、`start?`、`name?` |
+| `lit_update` | 检查并更新插件本身（官方 GitHub 发布包，SHA-256 校验） | `action: check/apply`、`allowSameVersion?` |
 | `lit_kb_save` | 保存候选到工作区图谱 | `searchId`、`ref`、`summary?`、`notes?`、`topics?: [{name, evidence?}]` |
 | `lit_kb_search` | 搜索已入库文献 | `query?`、`tag?`、`limit?`、`detail?` |
 | `lit_kb_neighbors` | 查看节点的作者、主题、引用等邻居 | `id`、`limit?`、`edgeTypes?` |
@@ -313,7 +362,7 @@ SEARXNG_URL=http://127.0.0.1:8888
 exports/                     # lit_export 的默认导出目录（相对工作区）
 ```
 
-`lit_fulltext` 的全文缓存也在 `cache/pages/` 下，键为 `urn:dsh-literature:fulltext:<PMCID>`；`lit_import` / `lit_zotero(action:"import")` 的记录也保存为 `cache/searches/<searchId>.json`（`kind:"import"`）。`lit_citations`、`lit_related` 是只读查询，不写入文件；Zotero 只读不写入文库。生物医学查询同样是只读外部查询，不写入 `.litkb`，也不会写入检索记录或知识库。
+`lit_fulltext` 的全文缓存也在 `cache/pages/` 下，键为 `urn:dsh-literature:fulltext:<PMCID>`；`lit_import` / `lit_zotero(action:"import")` 的记录也保存为 `cache/searches/<searchId>.json`（`kind:"import"`）。`lit_citations`、`lit_related` 是只读查询，不写入文件；Zotero 只读不写入文库。生物医学查询同样是只读外部查询，不写入 `.litkb`，也不会写入检索记录或知识库。`lit_update(action:"apply")` 的备份写入 `<DSH_PROFILE_DIR>/.dsh-literature-updates/backups/`（不在工作区或插件目录内），不写入知识库。
 
 每篇已存论文的节点 id 形如 `paper:doi:10.xxxx/...`。`graph.json` 是可读 JSON，可以直接备份或纳入 Git。默认按工作区隔离；把 `dataDir` 配成绝对路径可以让多个工作区共享一个库。
 
@@ -329,6 +378,7 @@ exports/                     # lit_export 的默认导出目录（相对工作�
 - **引文语境与推荐**：Semantic Scholar 的 `contexts` 是自动抽取的摘录，可能不完整或脱离上下文；`intents`/`isInfluential` 及推荐结果都不是质量或支持强弱的结论。没有 API Key 时 S2 公共池可能返回 429；失败只影响对应增强块，不影响 OpenAlex 引文/相关结果。Semantic Scholar 的覆盖范围、引用计数与 OpenAlex 可能明显不同。OpenAlex `related_works` 只检查前 100 条；相关/推荐结果不保证一定与种子高度相关。
 - **导入导出**：RIS/BibTeX/CSL-JSON/CSV 解析为启发式实现，不保证覆盖所有导入软件的私有标签、LaTeX 宏或非 UTF-8 编码；作者姓名拆分对机构作者、复姓、后缀可能不完美。批量导入的数据请核对数量、首条和末条，必要时修正原始文件再导入。Markdown 导出不能重新导入；CSV 不是 Zotero 的原生导入首选格式。导入文件/工作区路径受限，单文件最大 10 MB。
 - **Zotero 集成**：只读依赖 Zotero 本地 API 已开启、Zotero 正在运行且版本支持（Zotero 7+）；本次构建环境没有运行 Zotero，因此该部分以接口模拟测试为主，未在本机完成真实文库读取。不同条目类型的字段映射有限（以标题/作者/年份/期刊/DOI/URL/摘要及 Extra 中的 ID 为主）；不读取附件、批注或全文，不写入 Zotero，也不实现 Zotero 10+ 的本地写入授权流程。若本地 API 被禁用会收到 403，未运行则连接失败，错误信息会给出操作提示。
+- **插件更新**：依赖 GitHub API / raw 下载可达；未认证 API 有速率限制。更新只来自 `xieyuan11111/dsh-literature` 公开仓库的 Release 资产或带 `dist/` 发布产物的标签；标签发布没有 Release 说明时页面会显示“该版本没有发布说明”。更新是原地替换，不能回滚到更旧版本（备份文件可用于手动恢复），也不支持任意 URL 或自定义包。若当前没有可用的 DSH HMR/reconcile 服务，文件会写入但需要手动重启 DSH。设置页界面版本不一致提示只能由新界面代码显示；从旧版本首次升级后需要刷新一次页面/重启 DSH。
 - **OpenAlex 限流**：`lit_search` 的 OpenAlex 源、`lit_citations`、`lit_related` 和 `lit_fulltext` 的 OA 定位都可能受 OpenAlex 限流影响；未配置 Key 时使用共享免费额度。遇到 HTTP 429 可稍后再试或设置 `OPENALEX_API_KEY`（可选邮箱 `OPENALEX_EMAIL` 会进入 polite pool，并用于 Unpaywall）。
 - **OA 全文范围**：`lit_fulltext` 只解析 Europe PMC 可提供的开放获取 JATS XML；很多文章、新预印本、非生物医学文献和出版商专属 PDF 没有可用 XML。此时返回 `fullTextAvailable:false` 和 OA 链接，不下载/解析 PDF、不绕过付费墙。JATS 转换可能丢失公式、表格排版或图注；Unpaywall 仅在已配置联系邮箱时查询。
 - **网页抓取是尽力而为**：有些出版商页面会拦截、需要登录、返回非 2xx，或者得到的是通用描述而不是摘要；`lit_screen` 会保留尝试记录，仍可用题录/摘要做依据。
@@ -346,6 +396,6 @@ node --test tests
 
 （如果 Windows 沙箱不允许 `node --test` 派生子进程，可逐个运行 `node tests/<name>.test.js`。）
 
-插件入口是 `index.js`，浏览器设置页在 `client.js`，源码在 `src/`；核心模块：`query-plan.js`（QueryPlan/查询编译/概念覆盖）、`providers.js`（核心源适配，含预印本）、`web.js`（辅助源与页面抓取）、`screen.js`（二次筛选，支持导入记录 `unplanned` 模式）、`fusion.js`（归一去重）、`kb.js`（图谱知识库）、`htmlmd.js`（HTML→Markdown）、`citations.js`（OpenAlex 引文追踪）、`semantic.js`（Semantic Scholar 语境/推荐）、`related.js`（相关文献聚合）、`jats.js`（JATS→Markdown）、`fulltext.js`（Europe PMC 全文与 OA 解析/缓存）、`formats.js`（RIS/BibTeX/CSL-JSON/CSV/Markdown 与导入记录构建）、`zotero.js`（Zotero Local API 只读适配）、`runtime.js`（配置与密钥解析）、`settings.js`（设置页校验与凭据状态）、`biomed.js`（原生生物医学实体适配与归一化）、`skill.js`（literature-review skill）。测试在 `tests/`；离线、无网络测试覆盖核心逻辑，Zotero 部分用 API 响应 fixture 模拟，实机验证另做。
+插件入口是 `index.js`，浏览器设置页在 `client.js`，源码在 `src/`；核心模块：`query-plan.js`（QueryPlan/查询编译/概念覆盖）、`providers.js`（核心源适配，含预印本）、`web.js`（辅助源与页面抓取）、`screen.js`（二次筛选，支持导入记录 `unplanned` 模式）、`fusion.js`（归一去重）、`kb.js`（图谱知识库）、`htmlmd.js`（HTML→Markdown）、`citations.js`（OpenAlex 引文追踪）、`semantic.js`（Semantic Scholar 语境/推荐）、`related.js`（相关文献聚合）、`jats.js`（JATS→Markdown）、`fulltext.js`（Europe PMC 全文与 OA 解析/缓存）、`formats.js`（RIS/BibTeX/CSL-JSON/CSV/Markdown 与导入记录构建）、`zotero.js`（Zotero Local API 只读适配）、`update.js`（GitHub 版本检查、SHA-256 校验、ZIP 解压、备份/应用/恢复更新）、`runtime.js`（配置与密钥解析）、`settings.js`（设置页校验与凭据状态）、`biomed.js`（原生生物医学实体适配与归一化）、`skill.js`（literature-review skill）。测试在 `tests/`；离线、无网络测试覆盖核心逻辑，Zotero 部分用 API 响应 fixture 模拟，更新流程用模拟 GitHub 响应与临时目录测试，实机验证另做。
 
-本插件面向当前运行中的 DSH `0.3.0-rc.4` 编写，manifest 中声明 `engines.dsh: ^0.3.0-rc.4`。
+本插件面向 DSH `0.3.0-rc.4` 及以上版本编写，manifest 中声明 `engines.dsh: ^0.3.0-rc.4`；当前构建环境运行的是 DSH `0.3.0-rc.5`。

@@ -13,13 +13,15 @@
 // APIs; no BioMCP process or extra package is required.
 //
 // The model-facing tools are lit_search, lit_screen, lit_get, lit_citations,
-// lit_related, lit_fulltext, lit_export, lit_import, lit_zotero, four lit_kb_*
-// tools, biomed_search and biomed_get. Imports/exports support RIS, BibTeX,
+// lit_related, lit_fulltext, lit_export, lit_import, lit_zotero, lit_update,
+// four lit_kb_* tools, biomed_search and biomed_get. Imports/exports support RIS, BibTeX,
 // CSL-JSON, CSV and Markdown, plus metadata-only reads from Zotero's local API.
 // A bundled literature-review skill composes the full workflow.
 
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, isAbsolute, relative, resolve } from 'node:path'
+import { tmpdir } from 'node:os'
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { GraphStore, savePaper, searchKb, getNeighbors, linkNodes, kbInternals } from './src/kb.js'
 import {
   BIOMED_ENTITIES,
@@ -32,6 +34,14 @@ import {
 import { candidateForOutput, fuseAndRank } from './src/fusion.js'
 import { searchCitations } from './src/citations.js'
 import { searchRelated } from './src/related.js'
+import {
+  applyReleaseFiles,
+  checkForUpdate,
+  compareSemver,
+  downloadUpdate,
+  extractReleaseZip,
+  publicUpdateInfo,
+} from './src/update.js'
 import {
   EXPORT_EXTENSIONS,
   EXPORT_FORMATS,
@@ -102,12 +112,15 @@ import {
 export const name = 'dsh-literature'
 export const inject = ['tools']
 
-const PLUGIN_VERSION = '0.5.0'
+const PLUGIN_VERSION = '0.6.0'
 const SETTINGS_ROUTE = '/dsh-literature/settings'
+const UPDATE_CHECK_ROUTE = '/dsh-literature/update/check'
+const UPDATE_APPLY_ROUTE = '/dsh-literature/update/apply'
+const PACKAGE_DIR = dirname(fileURLToPath(import.meta.url))
 
 const TOOL_NAMES = Object.freeze([
   'lit_search', 'lit_screen', 'lit_get', 'lit_citations', 'lit_related', 'lit_fulltext',
-  'lit_export', 'lit_import', 'lit_zotero',
+  'lit_export', 'lit_import', 'lit_zotero', 'lit_update',
   'lit_kb_save', 'lit_kb_search', 'lit_kb_neighbors', 'lit_kb_link',
   'biomed_search', 'biomed_get',
 ])
@@ -260,6 +273,16 @@ const ZOTERO_PARAMETERS = Object.freeze({
   },
 })
 
+const UPDATE_PARAMETERS = Object.freeze({
+  type: 'object',
+  additionalProperties: false,
+  required: ['action'],
+  properties: {
+    action: { type: 'string', enum: ['check', 'apply'], description: 'check=检查 GitHub 上的最新版本；apply=下载并安装最新版本（仅当用户明确要求更新时使用）。' },
+    allowSameVersion: { type: 'boolean', description: 'apply 时允许重新安装当前最新版本（仅用于修复安装或验证；不会降级到更旧的版本）。' },
+  },
+})
+
 const KB_SAVE_PARAMETERS = Object.freeze({
   type: 'object',
   additionalProperties: false,
@@ -400,6 +423,10 @@ const TOOL_DESCRIPTIONS = Object.freeze({
   lit_zotero: [
     '只读连接本机 Zotero 7+ Local API（默认 http://127.0.0.1:23119/api，需打开 Zotero 并在 设置→高级 启用允许其他应用通信；只读取题录元数据，不读取附件/文件/全文，也不会修改 Zotero 文库）。',
     'action=collections 列出集合（key、名称、父集合）；action=items 预览顶层题录，可按 collectionKey/q/tag 过滤并分页（limit/start）；action=import 将同样的题录导入为 searchId 记录，可继续 lit_screen / lit_kb_save / lit_fulltext。Zotero 未运行或未启用本地 API 时返回明确的操作提示。',
+  ].join(' '),
+  lit_update: [
+    '检查并更新 dsh-literature 插件本身：action=check 查询 GitHub 上的最新版本并返回当前版本、最新版本、是否有更新、发布说明和链接；action=apply 下载最新发布包，校验 SHA-256 后在备份当前文件的前提下更新插件并请求 DSH 重新加载。',
+    '只有在用户明确要求更新插件时才调用 action=apply。allowSameVersion:true 只用于重新安装当前最新版本（不会降级）。更新只来自本插件公开 GitHub 仓库的发布产物；失败时不会覆盖当前文件。',
   ].join(' '),
   lit_kb_save: [
     '把 lit_search 的候选保存到当前工作区的轻量图谱知识库（.litkb/graph.json，节点 Paper/Author/Venue/Topic）。传 searchId 和 ref；可同时写入 summary、notes、topics（每个主题可带原文 evidence）。summary 默认仅基于题名和摘要；若已用 lit_fulltext 实际读取开放获取全文，可基于全文并注明来源/章节。',
@@ -879,6 +906,33 @@ function renderZoteroValue(value) {
   return [{ type: 'text', text: lines.join('\n') }]
 }
 
+function renderUpdateValue(value) {
+  if (value?.action === 'apply' && value?.updated === true) {
+    const lines = [
+      `已安装 dsh-literature v${value.version}（更新前 v${value.previousVersion}），写入 ${value.filesWritten ?? 0} 个文件。`,
+      `更新包 SHA-256 已校验：${value.sha256 ?? '（未返回）'}`,
+      `更新前文件备份：${value.backupDir ?? '（未返回）'}`,
+      value.reloadScheduled === true
+        ? '已请求 DSH 重新加载插件和客户端界面；若设置页仍显示旧界面，请刷新页面或重启 DSH。'
+        : '当前环境没有可用的自动重载服务；请重启 DSH 使新版本生效。',
+    ]
+    return [{ type: 'text', text: lines.join('\n') }]
+  }
+  if (value?.action === 'apply' && value?.upToDate === true) {
+    return [{ type: 'text', text: `当前已是最新版本 v${value.currentVersion}（GitHub 最新 v${value.latestVersion}），未执行安装。` }]
+  }
+  const lines = [
+    `dsh-literature 当前版本：v${value?.currentVersion ?? '?'}`,
+    `GitHub 最新版本：v${value?.latestVersion ?? '?'}（来源：${value?.source === 'release' ? 'GitHub Release' : 'GitHub 标签发布'}）`,
+    value?.updateAvailable === true ? '发现新版本，可调用 lit_update({ action: "apply" }) 安装，或在设置页点击“立即更新”。' : '当前已是最新版本。',
+  ]
+  const notes = clip(String(value?.latest?.notes ?? '').trim(), 800)
+  if (notes) lines.push('', '发布说明：', notes)
+  if (value?.latest?.htmlUrl) lines.push('', `详情：${value.latest.htmlUrl}`)
+  if (value?.checkedAt) lines.push(`检查时间：${value.checkedAt}`)
+  return [{ type: 'text', text: lines.join('\n') }]
+}
+
 function renderBiomedValue(value) {
   const entity = value?.entity ?? ''
   const label = value?.entityLabel ?? BIOMED_ENTITY_LABELS[entity] ?? entity
@@ -1115,6 +1169,91 @@ export function apply(ctx, rawConfig = {}) {
   const config = normalizeConfig(rawConfig)
   const services = { credentials: undefined, web: undefined }
   const ownEntry = ctx.fiber?.entry
+  let updateInProgress = false
+
+  const updateUserAgent = () => `dsh-literature/${PLUGIN_VERSION}`
+  const updateBackupRoot = () => (
+    process.env.DSH_PROFILE_DIR
+      ? join(process.env.DSH_PROFILE_DIR, '.dsh-literature-updates', 'backups')
+      : join(tmpdir(), 'dsh-literature-updates', 'backups')
+  )
+
+  function scheduleUpdateReload() {
+    const clientModules = lookupService(ctx, 'clientModules')
+    const hmr = lookupService(ctx, 'hmr')
+    const canRecompose = Boolean(hmr && typeof hmr.reconcileProfile === 'function')
+    const timer = setTimeout(async () => {
+      try {
+        if (clientModules && typeof clientModules.rebuilt === 'function') clientModules.rebuilt('@local/dsh-literature')
+      } catch {
+        // The page refresh below is still enough to pick up a rebuilt bundle.
+      }
+      try {
+        if (canRecompose) await hmr.reconcileProfile()
+      } catch {
+        // The files are already verified and backed up; a manual DSH restart is
+        // the safe fallback if the live profile cannot be recomposed.
+      }
+    }, 800)
+    timer.unref?.()
+    return canRecompose
+  }
+
+  async function performUpdate(input = {}) {
+    if (updateInProgress) {
+      const busy = new Error('已有更新操作正在进行，请稍候。')
+      busy.code = 'update-in-progress'
+      throw busy
+    }
+    updateInProgress = true
+    try {
+      const timeoutMs = Math.max(Number(config.requestTimeoutMs) || 20000, 15000)
+      const info = await checkForUpdate({
+        currentVersion: PLUGIN_VERSION,
+        userAgent: updateUserAgent(),
+        timeoutMs,
+        signal: input.signal,
+      })
+      const publicInfo = publicUpdateInfo(info)
+      if (!info.updateAvailable) {
+        if (input.allowSameVersion !== true) return { ok: true, updated: false, upToDate: true, ...publicInfo }
+        if (compareSemver(info.latestVersion, PLUGIN_VERSION) !== 0) {
+          throw new Error(`当前版本 v${PLUGIN_VERSION} 比 GitHub 发布版本 v${info.latestVersion} 更新，已取消重新安装。`)
+        }
+      }
+      const download = await downloadUpdate(info, {
+        userAgent: updateUserAgent(),
+        timeoutMs: Math.max(timeoutMs, 60000),
+        signal: input.signal,
+      })
+      const release = extractReleaseZip(download.zip, { expectedVersion: info.latestVersion })
+      const backupDir = join(
+        updateBackupRoot(),
+        `${release.version}-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomId('u', 4)}`,
+      )
+      const applied = await applyReleaseFiles({
+        packageDir: PACKAGE_DIR,
+        files: release.files,
+        backupDir,
+        version: release.version,
+      })
+      const reloadScheduled = scheduleUpdateReload()
+      return {
+        ok: true,
+        updated: true,
+        previousVersion: PLUGIN_VERSION,
+        version: release.version,
+        backupDir: applied.backupDir,
+        filesWritten: applied.written.length,
+        sha256: download.sha256,
+        reloadScheduled,
+        checkedAt: info.checkedAt,
+        source: info.source,
+      }
+    } finally {
+      updateInProgress = false
+    }
+  }
 
   ctx.inject(['web'], (host) => {
     host.effect(() => {
@@ -1234,6 +1373,48 @@ export function apply(ctx, rawConfig = {}) {
         }
       },
     }), 'dsh-literature: settings route')
+
+    const registerUpdateRoute = (path, action) => {
+      host.effect(() => host.webServer.register({
+        kind: 'exact',
+        path,
+        handler: async (req, res) => {
+          if (req.method !== 'POST') {
+            res.statusCode = 405
+            res.setHeader('allow', 'POST')
+            res.end()
+            return
+          }
+          try {
+            const parsed = await readJsonBody(req)
+            if (!parsed.ok) {
+              sendJson(res, parsed.status, { ok: false, code: 'bad-request', message: parsed.message })
+              return
+            }
+            if (action === 'check') {
+              const info = await checkForUpdate({
+                currentVersion: PLUGIN_VERSION,
+                userAgent: updateUserAgent(),
+                timeoutMs: Math.max(Number(config.requestTimeoutMs) || 20000, 15000),
+              })
+              sendJson(res, 200, { ok: true, action: 'check', ...publicUpdateInfo(info) })
+              return
+            }
+            const result = await performUpdate({ allowSameVersion: parsed.body.allowSameVersion === true })
+            sendJson(res, 200, { action: 'apply', ...result })
+          } catch (error) {
+            const code = error?.code ?? (action === 'check' ? 'update-check-failed' : 'update-apply-failed')
+            sendJson(res, code === 'update-in-progress' ? 409 : 502, {
+              ok: false,
+              code,
+              message: error?.message ?? String(error),
+            })
+          }
+        },
+      }), `dsh-literature: update ${action} route`)
+    }
+    registerUpdateRoute(UPDATE_CHECK_ROUTE, 'check')
+    registerUpdateRoute(UPDATE_APPLY_ROUTE, 'apply')
   })
 
   const stores = new Map()
@@ -1829,6 +2010,25 @@ export function apply(ctx, rawConfig = {}) {
     })
   }
 
+  async function toolLitUpdate(args, exec) {
+    const input = isPlainObject(args) ? args : {}
+    const action = String(input.action ?? '').trim().toLowerCase()
+    if (action === 'check') {
+      const info = await checkForUpdate({
+        currentVersion: PLUGIN_VERSION,
+        userAgent: updateUserAgent(),
+        timeoutMs: Math.max(Number(config.requestTimeoutMs) || 20000, 15000),
+        signal: exec.signal,
+      })
+      return { ok: true, action: 'check', ...publicUpdateInfo(info) }
+    }
+    if (action === 'apply') {
+      const result = await performUpdate({ allowSameVersion: input.allowSameVersion === true, signal: exec.signal })
+      return { action: 'apply', ...result }
+    }
+    throw new Error('lit_update 的 action 只能是 check 或 apply。')
+  }
+
   const register = (toolName, definition) => {
     ctx.effect(() => ctx.tools.register(definition), `dsh-literature: ${toolName}`)
   }
@@ -1913,6 +2113,15 @@ export function apply(ctx, rawConfig = {}) {
     async execute(args, exec) { return toolLitZotero(args, exec) },
   })
 
+  register('lit_update', {
+    name: 'lit_update',
+    description: TOOL_DESCRIPTIONS.lit_update,
+    parameters: UPDATE_PARAMETERS,
+    output: { schema: OUTPUT_SCHEMA, render: (_args, value) => renderUpdateValue(value) },
+    timeoutMs: 180000,
+    async execute(args, exec) { return toolLitUpdate(args, exec) },
+  })
+
   register('lit_kb_save', {
     name: 'lit_kb_save',
     description: TOOL_DESCRIPTIONS.lit_kb_save,
@@ -1967,6 +2176,25 @@ export function apply(ctx, rawConfig = {}) {
     timeoutMs: 60000,
     async execute(args, exec) { return toolBiomedGet(args, exec) },
   })
+
+  // Publish the current client.js revision on activation. Normally the DSH
+  // client-hmr watcher already does this; calling rebuilt() here is a no-op
+  // when its revision is current and repairs a page whose watcher missed the
+  // file change (for example after a linked local plugin was edited in place).
+  ctx.effect(() => {
+    const timer = setTimeout(() => {
+      try {
+        const clientModules = lookupService(ctx, 'clientModules')
+        if (clientModules && typeof clientModules.rebuilt === 'function') {
+          clientModules.rebuilt('@local/dsh-literature')
+        }
+      } catch {
+        // The settings page still loads the new bundle on the next refresh.
+      }
+    }, 1200)
+    timer.unref?.()
+    return () => clearTimeout(timer)
+  }, 'dsh-literature: publish client bundle')
 }
 
 export const internals = Object.freeze({
@@ -1980,6 +2208,7 @@ export const internals = Object.freeze({
   renderExportValue,
   renderImportValue,
   renderZoteroValue,
+  renderUpdateValue,
   renderKbSave,
   renderKbSearch,
   renderNeighbors,
@@ -1994,6 +2223,7 @@ export const internals = Object.freeze({
   EXPORT_PARAMETERS,
   IMPORT_PARAMETERS,
   ZOTERO_PARAMETERS,
+  UPDATE_PARAMETERS,
   BIOMED_SEARCH_PARAMETERS,
   BIOMED_GET_PARAMETERS,
 })

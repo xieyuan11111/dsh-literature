@@ -306,7 +306,7 @@ export function nowIso() {
 
 export function userAgent(email) {
   const contact = email ? ` (mailto:${email})` : ''
-  return `dsh-literature/0.5.0${contact}`
+  return `dsh-literature/0.6.0${contact}`
 }
 
 export class HttpError extends Error {

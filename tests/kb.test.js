@@ -83,6 +83,6 @@ test('graph knowledge base saves, searches, connects and updates', async () => {
     assert.equal(cited.neighbors[0].direction, 'out')
     assert.equal(cited.neighbors[0].id, saved.nodeId)
   } finally {
-    await rm(dir, { recursive: true, force: true })
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
   }
 })

@@ -30,7 +30,7 @@ test('screenPaper without page fetch judges from title and abstract', async () =
     assert.equal(result.abstractSource, 'api')
     assert.equal(result.page.fetched, false)
     assert.ok(result.coverage.concepts[0].evidence.quote.includes('LLM'))
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
 })
 
 test('screenPaper uses a fetched page and fills a missing abstract from page metadata', async () => {
@@ -56,7 +56,7 @@ test('screenPaper uses a fetched page and fills a missing abstract from page met
     // Second call reads the page cache.
     const again = await screenPaper(paper, plan, { fetchPages: true, dataDir: dir, webService })
     assert.equal(again.page.cached, true)
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
 })
 
 test('screenPaper reports missing evidence as insufficient instead of irrelevant', async () => {
@@ -66,7 +66,7 @@ test('screenPaper reports missing evidence as insufficient instead of irrelevant
     const result = await screenPaper(paper, plan, { fetchPages: false, dataDir: dir })
     assert.equal(result.ruleVerdict, 'insufficient')
     assert.equal(result.coverage.covered, 0)
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
 })
 
 test('imported records without a QueryPlan are marked unplanned, not judged irrelevant', async () => {
@@ -79,5 +79,5 @@ test('imported records without a QueryPlan are marked unplanned, not judged irre
     assert.equal(result.abstractSource, 'api')
     assert.ok(result.notes.some(note => note.includes('导入题录没有 QueryPlan')))
     assert.ok(!result.notes.some(note => note.includes('缺少可判断的摘要')))
-  } finally { await rm(dir, { recursive: true, force: true }) }
+  } finally { await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) }
 })

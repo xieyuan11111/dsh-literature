@@ -13,6 +13,9 @@ window.__ModuleLoader__.load({
 
     const NS = 'dsh-literature.settings'
     const ROUTE = 'dsh-literature/settings'
+    const UPDATE_CHECK_ROUTE = 'dsh-literature/update/check'
+    const UPDATE_APPLY_ROUTE = 'dsh-literature/update/apply'
+    const CLIENT_VERSION = '0.6.0'
     const SOURCE_KEY = {
       arxiv: 'sourceArxiv',
       openalex: 'sourceOpenalex',
@@ -41,6 +44,26 @@ window.__ModuleLoader__.load({
       description: 'Configure sources, retrieval defaults and API keys for the literature plugin.',
       biomedHint: 'Biomedical entity lookup (genes, variants, trials, drugs and more) queries public databases directly — no extra install, API key, or source switch needed.',
       toolsHint: 'Citation contexts, related papers, import/export and Zotero local import work independently of the source toggles. Zotero must be running with its local API enabled; this plugin only reads Zotero metadata.',
+      updateTitle: 'Plugin updates',
+      updateHint: 'Checks the public GitHub repository. Updates are downloaded only after you choose Update now, verified with SHA-256, and the replaced files are backed up first.',
+      currentVersion: 'Current version: v{version}',
+      checkUpdate: 'Check for updates',
+      checkingUpdate: 'Checking…',
+      upToDate: 'You are up to date (v{version}).',
+      updateAvailable: 'Version {version} is available (you have {current}).',
+      updateNotesLabel: 'Release notes',
+      updateNow: 'Update now',
+      updating: 'Downloading and verifying…',
+      updateAppliedReloading: 'Updated to v{version}. Refreshing the interface…',
+      updateAppliedRestart: 'Updated to v{version}. Restart DSH to finish loading the new version.',
+      updateFailed: 'Update failed: {message}',
+      refreshUi: 'Reload interface',
+      uiVersionMismatch: 'This settings interface is v{client}, but the plugin is v{host}. Reload the interface to see the latest settings.',
+      updateSourceTag: 'GitHub tag artifact',
+      updateSourceRelease: 'GitHub Release',
+      updateNoNotes: 'No release notes were published for this version.',
+      updateBackupNote: 'Replaced files are backed up outside the plugin directory.',
+      updateUnsaved: 'Save or discard your unsaved settings changes before updating.',
       versionLabel: 'Version {version}',
       loading: 'Loading settings…',
       loadError: 'Could not load settings: {message}',
@@ -114,6 +137,26 @@ window.__ModuleLoader__.load({
       description: '配置文献插件的数据源、检索参数和 API Key。',
       biomedHint: '生物医学实体查询（基因、变异、临床试验、药物等）直接查询公开数据库，无需额外安装或 API Key，也不受上方文献来源开关影响。',
       toolsHint: '引文语境、相关文献、导入导出与 Zotero 本地导入不受上方来源开关影响。使用 Zotero 集成前请打开 Zotero 并启用本地 API；本插件只读取 Zotero 题录元数据，不修改文库。',
+      updateTitle: '插件更新',
+      updateHint: '从公开 GitHub 仓库检查新版本。只有点击“立即更新”才会下载；更新包会先通过 SHA-256 校验，并先备份将被替换的文件。',
+      currentVersion: '当前版本：v{version}',
+      checkUpdate: '检查更新',
+      checkingUpdate: '正在检查…',
+      upToDate: '当前已是最新版本（v{version}）。',
+      updateAvailable: '发现新版本 v{version}（当前 v{current}）。',
+      updateNotesLabel: '更新说明',
+      updateNow: '立即更新',
+      updating: '正在下载并校验…',
+      updateAppliedReloading: '已更新到 v{version}，正在刷新界面…',
+      updateAppliedRestart: '已更新到 v{version}，请重启 DSH 完成加载。',
+      updateFailed: '更新失败：{message}',
+      refreshUi: '刷新界面',
+      uiVersionMismatch: '设置界面版本为 v{client}，但插件当前为 v{host}。请刷新界面以显示最新设置。',
+      updateSourceTag: 'GitHub 标签发布产物',
+      updateSourceRelease: 'GitHub Release',
+      updateNoNotes: '该版本没有发布说明。',
+      updateBackupNote: '被替换的文件已备份到插件目录之外。',
+      updateUnsaved: '请先保存或放弃未保存的设置更改，再执行更新。',
       versionLabel: '版本 {version}',
       loading: '正在读取设置…',
       loadError: '读取设置失败：{message}',
@@ -239,6 +282,12 @@ window.__ModuleLoader__.load({
 .dsl-notice-ok { border-color: var(--dsw-alias-state-success-primary); color: var(--dsw-alias-state-success-primary); }
 .dsl-notice-error { border-color: var(--dsw-alias-state-error-primary); color: var(--dsw-alias-state-error-primary); }
 .dsl-notice-info { color: var(--dsw-alias-label-secondary); }
+.dsl-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dsl-update-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.dsl-update-meta { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+.dsl-update-notes { margin: 0; padding: 8px 10px; max-height: 140px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+.dsl-update-link { color: var(--dsw-alias-brand-primary); text-decoration: none; }
+.dsl-update-link:hover { text-decoration: underline; }
 .dsl-empty { color: var(--dsw-alias-label-secondary); }
 @media (max-width: 640px) {
   .dsl-grid, .dsl-source-grid { grid-template-columns: 1fr; }
@@ -317,6 +366,31 @@ window.__ModuleLoader__.load({
       return Object.assign({}, config, { enabledSources: Array.isArray(config.enabledSources) ? [...config.enabledSources] : [] })
     }
 
+    function normalizeUpdateInfo(raw) {
+      const source = isObject(raw) ? raw : {}
+      const latest = isObject(source.latest) ? source.latest : {}
+      const asset = isObject(source.asset) ? source.asset : {}
+      return {
+        currentVersion: text(source.currentVersion),
+        latestVersion: text(source.latestVersion) || text(latest.version),
+        updateAvailable: source.updateAvailable === true,
+        source: text(source.source),
+        checkedAt: text(source.checkedAt),
+        latest: {
+          version: text(latest.version) || text(source.latestVersion),
+          tag: text(latest.tag),
+          name: text(latest.name),
+          publishedAt: text(latest.publishedAt),
+          notes: text(latest.notes),
+          htmlUrl: text(latest.htmlUrl),
+        },
+        asset: {
+          name: text(asset.name),
+          size: Number.isFinite(Number(asset.size)) ? Number(asset.size) : null,
+        },
+      }
+    }
+
     async function requestJson(path, init) {
       const options = isObject(init) ? init : {}
       const headers = Object.assign({ accept: 'application/json' }, isObject(options.headers) ? options.headers : {})
@@ -358,6 +432,11 @@ window.__ModuleLoader__.load({
         const [saving, setSaving] = React.useState(false)
         const [notice, setNotice] = React.useState(null)
         const [touched, setTouched] = React.useState(false)
+        const [updateInfo, setUpdateInfo] = React.useState(null)
+        const [updateBusy, setUpdateBusy] = React.useState(false)
+        const [updateApplying, setUpdateApplying] = React.useState(false)
+        const [updateError, setUpdateError] = React.useState('')
+        const [updateNotice, setUpdateNotice] = React.useState('')
 
         React.useEffect(() => {
           alive.current = true
@@ -389,6 +468,71 @@ window.__ModuleLoader__.load({
         }
 
         React.useEffect(() => { void load() }, [])
+
+        const checkForUpdates = () => {
+          if (updateBusy || updateApplying) return
+          setUpdateBusy(true)
+          setUpdateError('')
+          setUpdateNotice('')
+          requestJson(UPDATE_CHECK_ROUTE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+          }).then((payload) => {
+            if (!alive.current) return
+            const next = normalizeUpdateInfo(payload)
+            setUpdateInfo(next)
+            if (!next.updateAvailable) {
+              setUpdateNotice(translate('upToDate', { version: next.latestVersion || next.currentVersion || state.version }))
+            }
+          }).catch((error) => {
+            if (!alive.current) return
+            setUpdateError(translate('updateFailed', { message: error && error.message ? error.message : String(error) }))
+          }).then(() => {
+            if (alive.current) setUpdateBusy(false)
+          })
+        }
+
+        const applyUpdate = () => {
+          if (updateBusy || updateApplying) return
+          setUpdateApplying(true)
+          setUpdateError('')
+          setUpdateNotice('')
+          requestJson(UPDATE_APPLY_ROUTE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: '{}',
+          }).then((payload) => {
+            if (!alive.current) return
+            if (payload && payload.updated === false) {
+              const current = text(payload.currentVersion) || state.version
+              const latest = text(payload.latestVersion) || current
+              setUpdateInfo(prev => prev ? Object.assign({}, prev, { updateAvailable: false, currentVersion: current, latestVersion: latest }) : prev)
+              setUpdateNotice(translate('upToDate', { version: latest }))
+              return
+            }
+            const version = text(payload && payload.version) || '?'
+            setUpdateInfo(prev => prev ? Object.assign({}, prev, { updateAvailable: false, currentVersion: version, latestVersion: version }) : prev)
+            setState(prev => prev ? Object.assign({}, prev, { version }) : prev)
+            setUpdateNotice(payload && payload.reloadScheduled === true
+              ? translate('updateAppliedReloading', { version })
+              : translate('updateAppliedRestart', { version }))
+            if (payload && payload.reloadScheduled === true) {
+              window.setTimeout(() => {
+                try { window.location.reload() } catch { /* The user can reload manually. */ }
+              }, 1800)
+            }
+          }).catch((error) => {
+            if (!alive.current) return
+            setUpdateError(translate('updateFailed', { message: error && error.message ? error.message : String(error) }))
+          }).then(() => {
+            if (alive.current) setUpdateApplying(false)
+          })
+        }
+
+        const reloadInterface = () => {
+          try { window.location.reload() } catch { /* Ignore unavailable reload. */ }
+        }
 
         const fieldValue = (key, value) => {
           setDraft((prev) => isObject(prev) ? Object.assign({}, prev, { [key]: value }) : prev)
@@ -713,6 +857,45 @@ window.__ModuleLoader__.load({
           ),
         )
 
+        const interfaceMismatch = Boolean(state.version && CLIENT_VERSION !== state.version)
+        const updateLink = updateInfo && updateInfo.latest && /^https?:\/\//i.test(updateInfo.latest.htmlUrl) ? updateInfo.latest.htmlUrl : ''
+        const updateNotes = updateInfo && updateInfo.latest && updateInfo.latest.notes.trim() !== ''
+          ? updateInfo.latest.notes.trim()
+          : translate('updateNoNotes')
+        const updateSection = h('section', { className: 'dsl-card', key: 'update' },
+          h('div', { className: 'dsl-card-head' },
+            h('h3', { className: 'dsl-card-title' }, translate('updateTitle')),
+            state.version ? h('span', { className: 'dsl-version' }, translate('currentVersion', { version: state.version })) : null,
+          ),
+          h('p', { className: 'dsl-hint' }, translate('updateHint')),
+          interfaceMismatch ? h('div', { className: 'dsl-notice dsl-notice-error', role: 'status' },
+            translate('uiVersionMismatch', { client: CLIENT_VERSION, host: state.version }),
+            h('button', { type: 'button', className: 'dsl-btn dsl-btn-subtle', onClick: reloadInterface }, translate('refreshUi')),
+          ) : null,
+          h('div', { className: 'dsl-update-actions' },
+            h('button', {
+              type: 'button', className: 'dsl-btn',
+              disabled: updateBusy || updateApplying || saving,
+              onClick: () => { void checkForUpdates() },
+            }, updateBusy ? translate('checkingUpdate') : translate('checkUpdate')),
+            updateInfo && updateInfo.updateAvailable ? h('button', {
+              type: 'button', className: 'dsl-btn dsl-btn-primary',
+              disabled: updateBusy || updateApplying || saving || touched,
+              onClick: () => { void applyUpdate() },
+            }, updateApplying ? translate('updating') : translate('updateNow')) : null,
+          ),
+          updateError !== '' ? h('div', { className: 'dsl-notice dsl-notice-error', role: 'status' }, updateError) : null,
+          updateNotice !== '' ? h('div', { className: 'dsl-notice dsl-notice-ok', role: 'status' }, updateNotice) : null,
+          touched ? h('p', { className: 'dsl-hint' }, translate('updateUnsaved')) : null,
+          updateInfo && updateInfo.updateAvailable ? h('div', { className: 'dsl-form' },
+            h('p', { className: 'dsl-update-meta' }, translate('updateAvailable', { version: updateInfo.latestVersion, current: updateInfo.currentVersion || state.version })),
+            h('p', { className: 'dsl-hint' }, (updateInfo.source === 'release' ? translate('updateSourceRelease') : translate('updateSourceTag')) + ' · ' + translate('updateBackupNote')),
+            h('p', { className: 'dsl-label' }, translate('updateNotesLabel')),
+            h('div', { className: 'dsl-update-notes' }, updateNotes),
+            updateLink !== '' ? h('a', { className: 'dsl-update-link', href: updateLink, target: '_blank', rel: 'noreferrer' }, updateLink) : null,
+          ) : null,
+        )
+
         const actions = h('div', { className: 'dsl-actions', key: 'actions' },
           touched ? h('span', { className: 'dsl-dirty' }, translate('dirty')) : null,
           h('button', {
@@ -733,6 +916,7 @@ window.__ModuleLoader__.load({
           ),
           h('p', { className: 'dsl-hint', key: 'biomed-hint' }, translate('biomedHint')),
           h('p', { className: 'dsl-hint', key: 'tools-hint' }, translate('toolsHint')),
+          updateSection,
           loadError !== '' ? h('div', { className: 'dsl-notice dsl-notice-error', role: 'status', key: 'load-error' },
             translate('loadError', { message: loadError }),
             h('button', { type: 'button', className: 'dsl-btn dsl-btn-subtle', onClick: () => { void load() } }, translate('retry')),

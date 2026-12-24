@@ -97,7 +97,7 @@ function jsonRequest(method, payload) {
 
 test('settings route serves GET state and POST config/keys through the Host services', async () => {
   const tools = new Map()
-  let route = null
+  const routes = new Map()
   let skill = null
   let edited = null
   const credentialCalls = []
@@ -122,7 +122,7 @@ test('settings route serves GET state and POST config/keys through the Host serv
     fiber: { entry: { id: 'fake-entry' } },
     inject(deps, callback) {
       const extra = {
-        ...(deps.includes('webServer') ? { webServer: { register(value) { route = value; return () => {} } } } : {}),
+        ...(deps.includes('webServer') ? { webServer: { register(value) { routes.set(value.path, value); return () => {} } } } : {}),
         ...(deps.includes('credentials') ? { credentials } : {}),
         ...(deps.includes('skills') ? { skills: { register(value) { skill = value; return () => {} } } } : {}),
       }
@@ -144,18 +144,22 @@ test('settings route serves GET state and POST config/keys through the Host serv
   assert.ok(tools.has('lit_export'))
   assert.ok(tools.has('lit_import'))
   assert.ok(tools.has('lit_zotero'))
+  assert.ok(tools.has('lit_update'))
   assert.ok(tools.has('biomed_search'))
   assert.ok(tools.has('biomed_get'))
   assert.equal(skill.name, 'literature-review')
+  const route = routes.get('/dsh-literature/settings')
   assert.equal(route.path, '/dsh-literature/settings')
   assert.equal(typeof route.handler, 'function')
+  assert.ok(routes.has('/dsh-literature/update/check'))
+  assert.ok(routes.has('/dsh-literature/update/apply'))
 
   const getRes = makeResponse()
   await route.handler(jsonRequest('GET'), getRes)
   assert.equal(getRes.statusCode, 200)
   const snapshot = JSON.parse(getRes.body)
   assert.equal(snapshot.ok, true)
-  assert.equal(snapshot.version, '0.5.0')
+  assert.equal(snapshot.version, '0.6.0')
   assert.equal(snapshot.sources.length, ALL_SOURCES.length)
   assert.equal(snapshot.config.limit, 12)
   assert.equal(snapshot.canEditConfig, true)
@@ -184,4 +188,46 @@ test('settings route serves GET state and POST config/keys through the Host serv
   await route.handler(jsonRequest('POST', { config: { limit: 1000 } }), badRes)
   assert.equal(badRes.statusCode, 400)
   assert.equal(JSON.parse(badRes.body).ok, false)
+
+  const previousFetch = globalThis.fetch
+  globalThis.fetch = async (url) => {
+    const target = String(url)
+    if (target.includes('/releases?')) {
+      return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+    }
+    if (target.includes('/tags?')) {
+      return new Response(JSON.stringify([{ name: 'v0.5.0' }, { name: 'v0.6.0' }]), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      })
+    }
+    throw new Error('unexpected fetch: ' + target)
+  }
+  try {
+    const checkRes = makeResponse()
+    await routes.get('/dsh-literature/update/check').handler(jsonRequest('POST', {}), checkRes)
+    assert.equal(checkRes.statusCode, 200)
+    const checked = JSON.parse(checkRes.body)
+    assert.equal(checked.ok, true)
+    assert.equal(checked.latestVersion, '0.6.0')
+    assert.equal(checked.updateAvailable, false)
+    assert.equal('zipUrls' in checked.asset, false)
+
+    const toolResult = await tools.get('lit_update').execute({ action: 'check' }, { signal: undefined })
+    assert.equal(toolResult.action, 'check')
+    assert.equal(toolResult.updateAvailable, false)
+    assert.equal(toolResult.latestVersion, '0.6.0')
+
+    const applyRes = makeResponse()
+    await routes.get('/dsh-literature/update/apply').handler(jsonRequest('POST', {}), applyRes)
+    assert.equal(applyRes.statusCode, 200)
+    const applied = JSON.parse(applyRes.body)
+    assert.equal(applied.updated, false)
+    assert.equal(applied.upToDate, true)
+
+    const getRes = makeResponse()
+    await routes.get('/dsh-literature/update/check').handler(jsonRequest('GET'), getRes)
+    assert.equal(getRes.statusCode, 405)
+  } finally {
+    globalThis.fetch = previousFetch
+  }
 })
